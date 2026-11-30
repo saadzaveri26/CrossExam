@@ -86,14 +86,23 @@ function WorkspaceShell() {
   }, [init]);
 
   useEffect(() => {
+    let debounceTimer: ReturnType<typeof setTimeout> | null = null;
     const disconnect = createWsClient({
       onEvent: (ev) => {
         pushEvent(ev);
-        void refreshGraph();
+        // Debounce graph refresh: at most once per 500ms even if WS events are rapid
+        if (debounceTimer) clearTimeout(debounceTimer);
+        debounceTimer = setTimeout(() => {
+          debounceTimer = null;
+          void refreshGraph();
+        }, 500);
       },
       onStatusChange: setWsStatus,
     });
-    return disconnect;
+    return () => {
+      if (debounceTimer) clearTimeout(debounceTimer);
+      disconnect();
+    };
   }, [pushEvent, refreshGraph, setWsStatus]);
 
   useEffect(() => {

@@ -27,6 +27,26 @@ def _migrate():
         if col not in cols:
             _c.execute(f"ALTER TABLE {tbl} ADD COLUMN {col} {decl}")
     _c.commit()
+
+    # --- Data repair: fix rows written with positional INSERT mismatch ---
+    # Nodes: if `created` is empty string and `y` looks like a unix timestamp,
+    # the columns were shifted.  Move y -> created, clear x and y.
+    _c.execute("""
+        UPDATE nodes
+        SET created = y, x = NULL, y = NULL, note = COALESCE(note, '')
+        WHERE (created IS NULL OR created = '' OR typeof(created) = 'text')
+          AND y IS NOT NULL AND typeof(y) = 'real' AND y > 1700000000
+    """)
+    # Branches: if `created` holds the status string and `status` holds the
+    # timestamp, swap them back.
+    _c.execute("""
+        UPDATE branches
+        SET created = CAST(status AS REAL), status = created
+        WHERE typeof(status) = 'text' AND status GLOB '[0-9]*'
+          AND typeof(created) = 'text' AND created IN ('active','merged','discarded')
+    """)
+    _c.commit()
+
 _migrate()
 
 def uid(p=""): return p + uuid.uuid4().hex[:8]
@@ -40,13 +60,14 @@ def one(sql, a=()):
 
 def main_branch(ws): return f"{ws}-main"
 def create_workspace(name):
-    ws = uid("ws_"); run("INSERT INTO workspaces VALUES(?,?,?)", (ws, name, time.time()))
-    run("INSERT INTO branches VALUES(?,?,?,?,?,?,?)", (main_branch(ws), ws, "main", None, "{}", "active", time.time()))
+    ws = uid("ws_"); run("INSERT INTO workspaces(id,name,created) VALUES(?,?,?)", (ws, name, time.time()))
+    run("INSERT INTO branches(id,workspace_id,name,parent_id,config,status,created) VALUES(?,?,?,?,?,?,?)", (main_branch(ws), ws, "main", None, "{}", "active", time.time()))
     return ws
 
 def add_node(ws, br, type, title, link="", preview="", meta=None, tags="", note="", x=None, y=None):
     nid = uid("n_")
-    run("INSERT INTO nodes VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)", (nid, ws, br, type, title, link, preview, json.dumps(meta or {}), tags, note, x, y, time.time()))
+    run("INSERT INTO nodes(id,workspace_id,branch_id,type,title,link,preview,metadata,tags,note,x,y,created) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        (nid, ws, br, type, title, link, preview, json.dumps(meta or {}), tags, note, x, y, time.time()))
     return nid
 def get_node(nid):
     n = one("SELECT * FROM nodes WHERE id=?", (nid,))
@@ -57,7 +78,8 @@ def set_meta(nid, **kw):
     run("UPDATE nodes SET metadata=? WHERE id=?", (json.dumps(n["metadata"]), nid))
 def add_edge(ws, br, s, t, rel, reason="", conf=1.0, status="accepted"):
     eid = uid("e_")
-    run("INSERT INTO edges VALUES(?,?,?,?,?,?,?,?,?,?)", (eid, ws, br, s, t, rel, reason, conf, status, time.time()))
+    run("INSERT INTO edges(id,workspace_id,branch_id,source,target,relation,reason,confidence,status,created) VALUES(?,?,?,?,?,?,?,?,?,?)",
+        (eid, ws, br, s, t, rel, reason, conf, status, time.time()))
     return eid
 def edge_exists(br, a, b):
     return bool(one("SELECT 1 x FROM edges WHERE branch_id=? AND ((source=? AND target=?) OR (source=? AND target=?))", (br, a, b, b, a)))

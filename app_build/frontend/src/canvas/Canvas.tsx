@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import type { OnNodeDrag } from '@xyflow/react';
 import {
   Background,
   Controls,
@@ -7,45 +7,14 @@ import {
   useEdgesState,
   useNodesState,
   useReactFlow,
-  type OnNodeDrag,
 } from '@xyflow/react';
-import type { ApiNode } from '../api/client';
+import { useEffect } from 'react';
 import { useWorkspace } from '../store/useWorkspace';
 import { edgeTypes } from './edgeTypes';
 import type { CrossExamEdge } from './edges/EvidenceEdge';
+import { computeFlowEdges, computeFlowNodes, filterVisibleNodes } from './flowMapping';
 import { nodeTypes } from './nodeTypes';
 import type { CrossExamNode } from './nodes/CustomNodes';
-
-const TYPE_COL_X: Record<string, number> = {
-  paper: 40,
-  dataset: 40,
-  code: 40,
-  note: 40,
-  claim: 340,
-  experiment: 640,
-  scar: 940,
-  success: 940,
-};
-
-function computeFlowNodes(apiNodes: ApiNode[]): CrossExamNode[] {
-  const counts: Record<number, number> = {};
-  return apiNodes.map((n) => {
-    const colX = TYPE_COL_X[n.type] ?? 40;
-    const row = counts[colX] ?? 0;
-    counts[colX] = row + 1;
-    return {
-      id: n.id,
-      type: n.type in nodeTypes ? n.type : 'note',
-      initialWidth: 240,
-      initialHeight: 110,
-      position: {
-        x: n.x ?? colX,
-        y: n.y ?? 40 + row * 145,
-      },
-      data: { node: n },
-    };
-  });
-}
 
 export function Canvas({ filterNodeIds }: { filterNodeIds?: Set<string> } = {}) {
   const apiNodes = useWorkspace((s) => s.nodes);
@@ -66,41 +35,23 @@ export function Canvas({ filterNodeIds }: { filterNodeIds?: Set<string> } = {}) 
   const [edges, setEdges, onEdgesChange] = useEdgesState<CrossExamEdge>([]);
 
   useEffect(() => {
-    const visible = apiNodes.filter(
-      (n) =>
-        (timelineCutoff === null || n.created <= timelineCutoff) &&
-        (!filterNodeIds || filterNodeIds.has(n.id)),
-    );
-    setNodes(computeFlowNodes(visible));
-    if (visible.length > 0) {
-      const t = window.setTimeout(() => {
+    const visible = filterVisibleNodes(apiNodes, timelineCutoff, filterNodeIds);
+    const flowNodes = computeFlowNodes(visible);
+    setNodes(flowNodes);
+    if (flowNodes.length > 0) {
+      // Wait for React Flow to measure nodes before fitting
+      const raf = requestAnimationFrame(() => {
         void fitView({ padding: 0.25, duration: 200 });
-      }, 50);
-      return () => window.clearTimeout(t);
+      });
+      return () => cancelAnimationFrame(raf);
     }
   }, [activeBranchId, activeWorkspaceId, apiNodes, filterNodeIds, fitView, setNodes, timelineCutoff]);
 
   useEffect(() => {
     const visibleIds = new Set(
-      apiNodes
-        .filter(
-          (n) =>
-            (timelineCutoff === null || n.created <= timelineCutoff) &&
-            (!filterNodeIds || filterNodeIds.has(n.id)),
-        )
-        .map((n) => n.id),
+      filterVisibleNodes(apiNodes, timelineCutoff, filterNodeIds).map((n) => String(n.id)),
     );
-    setEdges(
-      apiEdges
-        .filter((e) => e.status !== 'rejected' && visibleIds.has(e.source) && visibleIds.has(e.target))
-        .map((e) => ({
-          id: e.id,
-          source: e.source,
-          target: e.target,
-          type: e.relation in edgeTypes ? e.relation : 'related',
-          data: { edge: e },
-        })),
-    );
+    setEdges(computeFlowEdges(apiEdges, visibleIds));
   }, [apiEdges, apiNodes, filterNodeIds, setEdges, timelineCutoff]);
 
   useEffect(() => {
