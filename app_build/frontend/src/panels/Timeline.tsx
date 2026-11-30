@@ -60,12 +60,12 @@ export function Timeline() {
   };
 
   return (
-    <div className="shrink-0 border-t border-[#2a323d] bg-[#171d25] px-4 py-2 text-xs">
+    <div className="shrink-0 border-t border-[var(--line)] bg-[var(--panel)] px-4 py-2 text-xs">
       <div className="flex items-center gap-3">
         <button
           type="button"
           onClick={() => setCollapsed((c) => !c)}
-          className="inline-flex items-center gap-1 rounded border border-[#2a323d] bg-[#0f1419] px-2 py-0.5 text-[11px] text-[#8b93a0] hover:border-[#e8a33d]"
+          className="inline-flex items-center gap-1 rounded border border-[var(--line)] bg-[var(--bg)] px-2 py-0.5 text-[11px] text-[var(--mut)] hover:border-[#e8a33d]"
         >
           {collapsed ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
           Timeline ({cursor}/{events.length})
@@ -90,7 +90,7 @@ export function Timeline() {
             setTimelineCutoff(0);
             setPlaying(true);
           }}
-          className="inline-flex items-center gap-1 rounded-lg border border-[#2a323d] bg-[#222b36] px-2.5 py-1 text-xs hover:border-[#e8a33d] disabled:opacity-40"
+          className="inline-flex items-center gap-1 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1 text-xs hover:border-[#e8a33d] disabled:opacity-40"
         >
           <Play className="h-3 w-3" />
           Replay
@@ -100,7 +100,7 @@ export function Timeline() {
           type="button"
           disabled={cursor >= events.length}
           onClick={() => handleScrub(events.length)}
-          className="inline-flex items-center gap-1 rounded-lg border border-[#2a323d] bg-[#222b36] px-2 py-1 text-xs hover:border-[#e8a33d] disabled:opacity-40"
+          className="inline-flex items-center gap-1 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2 py-1 text-xs hover:border-[#e8a33d] disabled:opacity-40"
           title="Reset to latest"
         >
           <RotateCcw className="h-3 w-3" />
@@ -108,10 +108,10 @@ export function Timeline() {
       </div>
 
       {!collapsed && lanes.length > 0 && (
-        <div className="mt-2 space-y-1 border-t border-[#2a323d]/60 pt-1.5">
+        <div className="mt-2 space-y-1 border-t border-[var(--line)]/60 pt-1.5">
           {lanes.map(([bid, list]) => (
             <div key={bid} className="flex items-center gap-2 text-[10px]">
-              <span className="w-24 shrink-0 truncate rounded border border-[#2a323d] bg-[#0f1419] px-1.5 py-0.5 text-[#8b93a0]">
+              <span className="w-24 shrink-0 truncate rounded border border-[var(--line)] bg-[var(--bg)] px-1.5 py-0.5 text-[var(--mut)]">
                 {branchMap.get(bid) ?? bid.slice(0, 8)}
               </span>
               <div className="flex flex-1 items-center gap-1 overflow-x-auto">
@@ -125,7 +125,7 @@ export function Timeline() {
                       key={ev.id}
                       title={`${ev.agent}: ${ev.action}`}
                       className={`h-2 w-2 shrink-0 rounded-full ${
-                        active ? 'bg-[#e8a33d]' : 'bg-[#2a323d]'
+                        active ? 'bg-[#e8a33d]' : 'bg-[var(--line)]'
                       }`}
                     />
                   );

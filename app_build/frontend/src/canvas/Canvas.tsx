@@ -36,6 +36,8 @@ function computeFlowNodes(apiNodes: ApiNode[]): CrossExamNode[] {
     return {
       id: n.id,
       type: n.type in nodeTypes ? n.type : 'note',
+      initialWidth: 240,
+      initialHeight: 110,
       position: {
         x: n.x ?? colX,
         y: n.y ?? 40 + row * 145,
@@ -115,7 +117,7 @@ export function Canvas({ filterNodeIds }: { filterNodeIds?: Set<string> } = {}) 
   };
 
   return (
-    <div className="relative h-full w-full">
+    <div className="absolute inset-0">
       <ReactFlow<CrossExamNode, CrossExamEdge>
         nodes={nodes}
         edges={edges}
@@ -133,8 +135,8 @@ export function Canvas({ filterNodeIds }: { filterNodeIds?: Set<string> } = {}) 
         <MiniMap
           pannable
           zoomable
-          nodeColor="#2a323d"
-          maskColor="rgba(15, 20, 25, 0.7)"
+          nodeColor={theme === 'dark' ? '#3b4682' : '#6366f1'}
+          maskColor={theme === 'dark' ? 'rgba(15, 20, 25, 0.7)' : 'rgba(226, 232, 240, 0.65)'}
         />
         <Controls />
       </ReactFlow>

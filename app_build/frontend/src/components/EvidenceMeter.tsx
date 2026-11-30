@@ -9,11 +9,11 @@ export function EvidenceMeter({ value, compact = false }: EvidenceMeterProps) {
 
   return (
     <div>
-      <div className={`flex justify-between ${compact ? 'text-[10px]' : 'text-xs'} text-[#8b93a0]`}>
+      <div className={`flex justify-between ${compact ? 'text-[10px]' : 'text-xs'} text-[var(--mut)]`}>
         <span>Evidence strength</span>
-        <span className="font-mono text-[#e7e2d6]">{safe !== null ? safe.toFixed(2) : 'n/a'}</span>
+        <span className="font-mono text-[var(--tx)]">{safe !== null ? safe.toFixed(2) : 'n/a'}</span>
       </div>
-      <div className={`${compact ? 'h-1.5' : 'h-2'} w-full overflow-hidden rounded bg-[#0f1419]`}>
+      <div className={`${compact ? 'h-1.5' : 'h-2'} w-full overflow-hidden rounded bg-[var(--bg)]`}>
         <div
           className="h-full bg-[#6aa7e8] transition-all duration-200"
           style={{ width: `${pct}%` }}

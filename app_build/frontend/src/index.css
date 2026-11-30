@@ -1,9 +1,29 @@
 @import "tailwindcss";
 @import "@xyflow/react/dist/style.css";
 
+:root {
+  --bg: #0f1419;
+  --panel: #171d25;
+  --surface: #222b36;
+  --line: #2a323d;
+  --tx: #e7e2d6;
+  --mut: #8b93a0;
+}
+
+.light {
+  --bg: #f5f3ee;
+  --panel: #ebe7de;
+  --surface: #e0dbd0;
+  --line: #cbc4b5;
+  --tx: #1a1f26;
+  --mut: #57606a;
+}
+
 html,
 body,
 #root {
   height: 100%;
   margin: 0;
+  background-color: var(--bg);
+  color: var(--tx);
 }

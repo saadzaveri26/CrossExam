@@ -129,6 +129,10 @@ function WorkspaceShell() {
     return () => window.clearTimeout(timer);
   }, [activeBranchId, activeWorkspaceId, query]);
 
+  useEffect(() => {
+    document.documentElement.classList.toggle('light', theme === 'light');
+  }, [theme]);
+
   const handleNewWorkspace = () => {
     const name = window.prompt('Workspace name', 'My research');
     if (name?.trim()) {
@@ -147,12 +151,12 @@ function WorkspaceShell() {
   return (
     <div
       className={`flex h-screen flex-col ${
-        isDark ? 'bg-[#0f1419] text-[#e7e2d6]' : 'bg-[#f5f3ee] text-[#1a1f26]'
+        isDark ? 'bg-[var(--bg)] text-[var(--tx)]' : 'bg-[#f5f3ee] text-[#1a1f26]'
       }`}
     >
       <header
         className={`flex h-12 shrink-0 items-center gap-2.5 border-b px-3 ${
-          isDark ? 'border-[#2a323d] bg-[#171d25]' : 'border-[#d6d0c4] bg-[#ebe7de]'
+          isDark ? 'border-[var(--line)] bg-[var(--panel)]' : 'border-[#d6d0c4] bg-[#ebe7de]'
         }`}
       >
         <span className="font-serif text-lg font-bold tracking-wide">
@@ -160,10 +164,10 @@ function WorkspaceShell() {
         </span>
 
         <div className="flex items-center gap-1.5">
-          <Layers className="h-4 w-4 text-[#8b93a0]" />
+          <Layers className="h-4 w-4 text-[var(--mut)]" />
           <select
             aria-label="Workspace"
-            className="rounded-lg border border-[#2a323d] bg-[#0f1419] px-2 py-1 text-xs text-[#e7e2d6] focus:border-[#e8a33d] focus:outline-none"
+            className="rounded-lg border border-[var(--line)] bg-[var(--bg)] px-2 py-1 text-xs text-[var(--tx)] focus:border-[#e8a33d] focus:outline-none"
             value={activeWorkspaceId ?? ''}
             onChange={(e) => void selectWorkspace(e.target.value)}
             disabled={!workspaces.length}
@@ -181,7 +185,7 @@ function WorkspaceShell() {
           <button
             type="button"
             onClick={handleNewWorkspace}
-            className="inline-flex items-center gap-1 rounded-lg border border-[#2a323d] bg-[#222b36] px-2 py-1 text-xs text-[#e7e2d6] hover:border-[#e8a33d]"
+            className="inline-flex items-center gap-1 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2 py-1 text-xs text-[var(--tx)] hover:border-[#e8a33d]"
           >
             <Plus className="h-3.5 w-3.5" />
             WS
@@ -189,10 +193,10 @@ function WorkspaceShell() {
         </div>
 
         <div className="flex items-center gap-1.5">
-          <GitBranch className="h-4 w-4 text-[#8b93a0]" />
+          <GitBranch className="h-4 w-4 text-[var(--mut)]" />
           <select
             aria-label="Branch"
-            className="rounded-lg border border-[#2a323d] bg-[#0f1419] px-2 py-1 text-xs text-[#e7e2d6] focus:border-[#e8a33d] focus:outline-none"
+            className="rounded-lg border border-[var(--line)] bg-[var(--bg)] px-2 py-1 text-xs text-[var(--tx)] focus:border-[#e8a33d] focus:outline-none"
             value={activeBranchId ?? ''}
             onChange={(e) => void selectBranch(e.target.value)}
             disabled={!branches.length}
@@ -209,7 +213,7 @@ function WorkspaceShell() {
           </select>
         </div>
 
-        <div className="flex rounded-lg border border-[#2a323d] bg-[#0f1419] p-0.5 text-xs">
+        <div className="flex rounded-lg border border-[var(--line)] bg-[var(--bg)] p-0.5 text-xs">
           {VIEW_MODES.map((m) => (
             <button
               key={m.id}
@@ -218,7 +222,7 @@ function WorkspaceShell() {
               className={`rounded-md px-2.5 py-0.5 transition-colors ${
                 viewMode === m.id
                   ? 'bg-[#e8a33d] font-semibold text-[#111]'
-                  : 'text-[#8b93a0] hover:text-[#e7e2d6]'
+                  : 'text-[var(--mut)] hover:text-[var(--tx)]'
               }`}
             >
               {m.label}
@@ -227,17 +231,17 @@ function WorkspaceShell() {
         </div>
 
         <div className="relative">
-          <Search className="pointer-events-none absolute left-2.5 top-1.5 h-3.5 w-3.5 text-[#8b93a0]" />
+          <Search className="pointer-events-none absolute left-2.5 top-1.5 h-3.5 w-3.5 text-[var(--mut)]" />
           <input
             ref={searchRef}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search nodes (Ctrl+F)"
-            className="w-44 rounded-lg border border-[#2a323d] bg-[#0f1419] py-1 pl-7 pr-2 text-xs text-[#e7e2d6] focus:border-[#e8a33d] focus:outline-none"
+            className="w-44 rounded-lg border border-[var(--line)] bg-[var(--bg)] py-1 pl-7 pr-2 text-xs text-[var(--tx)] focus:border-[#e8a33d] focus:outline-none"
           />
           {(hits.length > 0 || searching) && query.trim() && (
-            <div className="absolute left-0 top-8 z-30 w-64 rounded-lg border border-[#2a323d] bg-[#171d25] p-1 text-xs text-[#e7e2d6] shadow-xl">
-              {searching && <div className="px-2 py-1.5 text-[#8b93a0]">Searching...</div>}
+            <div className="absolute left-0 top-8 z-30 w-64 rounded-lg border border-[var(--line)] bg-[var(--panel)] p-1 text-xs text-[var(--tx)] shadow-xl">
+              {searching && <div className="px-2 py-1.5 text-[var(--mut)]">Searching...</div>}
               {hits.map((h) => (
                 <button
                   key={h.id}
@@ -247,10 +251,10 @@ function WorkspaceShell() {
                     focusNode(h.id);
                     setHits([]);
                   }}
-                  className="flex w-full items-center justify-between rounded px-2 py-1.5 text-left hover:bg-[#222b36]"
+                  className="flex w-full items-center justify-between rounded px-2 py-1.5 text-left hover:bg-[var(--surface)]"
                 >
                   <span className="truncate">{h.title}</span>
-                  <span className="ml-2 shrink-0 font-mono text-[10px] text-[#8b93a0]">
+                  <span className="ml-2 shrink-0 font-mono text-[10px] text-[var(--mut)]">
                     {h.score.toFixed(2)}
                   </span>
                 </button>
@@ -263,7 +267,7 @@ function WorkspaceShell() {
           <button
             type="button"
             onClick={() => setDiffOpen(true)}
-            className="inline-flex items-center gap-1 rounded-lg border border-[#2a323d] bg-[#222b36] px-2.5 py-1 text-xs text-[#e7e2d6] hover:border-[#e8a33d]"
+            className="inline-flex items-center gap-1 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1 text-xs text-[var(--tx)] hover:border-[#e8a33d]"
           >
             <GitCompare className="h-3.5 w-3.5 text-[#e8a33d]" />
             Diff
@@ -273,7 +277,7 @@ function WorkspaceShell() {
             type="button"
             onClick={handleExport}
             disabled={!activeWorkspaceId}
-            className="inline-flex items-center gap-1 rounded-lg border border-[#2a323d] bg-[#222b36] px-2.5 py-1 text-xs text-[#e7e2d6] hover:border-[#e8a33d] disabled:opacity-40"
+            className="inline-flex items-center gap-1 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1 text-xs text-[var(--tx)] hover:border-[#e8a33d] disabled:opacity-40"
             title="Export literature map (.md)"
           >
             <Download className="h-3.5 w-3.5" />
@@ -297,7 +301,7 @@ function WorkspaceShell() {
             type="button"
             onClick={toggleTheme}
             title={`Switch to ${isDark ? 'light' : 'dark'} mode`}
-            className="rounded-lg border border-[#2a323d] bg-[#222b36] p-1 text-[#e7e2d6] hover:border-[#e8a33d]"
+            className="rounded-lg border border-[var(--line)] bg-[var(--surface)] p-1 text-[var(--tx)] hover:border-[#e8a33d]"
           >
             {isDark ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
           </button>
@@ -314,7 +318,7 @@ function WorkspaceShell() {
           <button
             type="button"
             onClick={() => void refreshGraph()}
-            className="inline-flex items-center gap-1 rounded-lg border border-[#2a323d] bg-[#222b36] p-1 text-xs text-[#e7e2d6] hover:border-[#e8a33d]"
+            className="inline-flex items-center gap-1 rounded-lg border border-[var(--line)] bg-[var(--surface)] p-1 text-xs text-[var(--tx)] hover:border-[#e8a33d]"
             title="Refresh graph"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
@@ -323,7 +327,7 @@ function WorkspaceShell() {
       </header>
 
       {error && (
-        <div className="flex items-center justify-between border-b border-[#e5645c] bg-[#2a1717] px-4 py-2 text-sm text-[#e7e2d6]">
+        <div className="flex items-center justify-between border-b border-[#e5645c] bg-[#2a1717] px-4 py-2 text-sm text-[var(--tx)]">
           <span>{error}</span>
           <button
             type="button"
@@ -336,7 +340,7 @@ function WorkspaceShell() {
       )}
 
       {notice && (
-        <div className="flex items-center justify-between border-b border-[#5fbf8a] bg-[#13261d] px-4 py-1.5 text-xs text-[#e7e2d6]">
+        <div className="flex items-center justify-between border-b border-[#5fbf8a] bg-[#13261d] px-4 py-1.5 text-xs text-[var(--tx)]">
           <span>{notice}</span>
           <button type="button" onClick={clearNotice} aria-label="Dismiss notice">
             <X className="h-3.5 w-3.5" />
@@ -355,7 +359,7 @@ function WorkspaceShell() {
             {viewMode === 'city' && (
               <Suspense
                 fallback={
-                  <div className="flex h-full items-center justify-center text-sm text-[#8b93a0]">
+                  <div className="flex h-full items-center justify-center text-sm text-[var(--mut)]">
                     Loading 3D Research City...
                   </div>
                 }
@@ -367,8 +371,8 @@ function WorkspaceShell() {
           <Timeline />
         </div>
 
-        <aside className="flex w-96 shrink-0 flex-col border-l border-[#2a323d] bg-[#171d25] text-[#e7e2d6]">
-          <div className="flex shrink-0 border-b border-[#2a323d] px-2 pt-2">
+        <aside className="flex w-96 shrink-0 flex-col border-l border-[var(--line)] bg-[var(--panel)] text-[var(--tx)]">
+          <div className="flex shrink-0 border-b border-[var(--line)] px-2 pt-2">
             {RIGHT_TABS.map((t) => (
               <button
                 key={t.id}
@@ -377,7 +381,7 @@ function WorkspaceShell() {
                 className={`border-b-2 px-3 py-1.5 text-xs font-medium transition-colors ${
                   rightTab === t.id
                     ? 'border-[#e8a33d] text-[#e8a33d]'
-                    : 'border-transparent text-[#8b93a0] hover:text-[#e7e2d6]'
+                    : 'border-transparent text-[var(--mut)] hover:text-[var(--tx)]'
                 }`}
               >
                 {t.label}
@@ -404,7 +408,7 @@ function WhyPanelOrEmpty() {
   const selectedEdgeId = useWorkspace((s) => s.selectedEdgeId);
   if (!selectedNodeId && !selectedEdgeId) {
     return (
-      <p className="p-4 text-xs text-[#8b93a0]">
+      <p className="p-4 text-xs text-[var(--mut)]">
         Click any claim node or evidence edge on the canvas to inspect its Why explanation.
       </p>
     );

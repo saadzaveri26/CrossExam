@@ -23,7 +23,7 @@ export function Leaderboard() {
     void load();
   }, [load]);
 
-  if (loading) return <p className="p-4 text-xs text-[#8b93a0]">Loading leaderboard...</p>;
+  if (loading) return <p className="p-4 text-xs text-[var(--mut)]">Loading leaderboard...</p>;
   if (error) {
     return (
       <div className="m-3 rounded-lg border border-[#e5645c] bg-[#2a1717] p-3 text-xs">
@@ -39,17 +39,17 @@ export function Leaderboard() {
     );
   }
   if (rows.length === 0) {
-    return <p className="p-4 text-xs text-[#8b93a0]">No agent scores recorded yet.</p>;
+    return <p className="p-4 text-xs text-[var(--mut)]">No agent scores recorded yet.</p>;
   }
 
   return (
     <div className="space-y-2 overflow-y-auto p-3 text-xs">
       <div className="flex items-center justify-between">
-        <span className="text-[#8b93a0]">Agent performance</span>
+        <span className="text-[var(--mut)]">Agent performance</span>
         <button
           type="button"
           onClick={() => void load()}
-          className="rounded border border-[#2a323d] bg-[#222b36] p-1 hover:border-[#e8a33d]"
+          className="rounded border border-[var(--line)] bg-[var(--surface)] p-1 hover:border-[#e8a33d]"
           title="Refresh leaderboard"
         >
           <RefreshCw className="h-3.5 w-3.5" />
@@ -58,7 +58,7 @@ export function Leaderboard() {
 
       <table className="w-full border-collapse">
         <thead>
-          <tr className="border-b border-[#2a323d] text-left text-[10px] uppercase text-[#8b93a0]">
+          <tr className="border-b border-[var(--line)] text-left text-[10px] uppercase text-[var(--mut)]">
             <th className="py-1.5">Agent</th>
             <th className="py-1.5">Tasks</th>
             <th className="py-1.5">Avg reward</th>
@@ -68,7 +68,7 @@ export function Leaderboard() {
         </thead>
         <tbody>
           {rows.map((r) => (
-            <tr key={r.agent} className="border-b border-[#2a323d]/60">
+            <tr key={r.agent} className="border-b border-[var(--line)]/60">
               <td className="py-2 font-medium">{r.agent}</td>
               <td className="py-2 font-mono">{r.n}</td>
               <td className="py-2 font-mono">{r.avg.toFixed(2)}</td>

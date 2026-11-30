@@ -61,7 +61,7 @@ export function Sidebar() {
   const disabled = !activeWorkspaceId;
 
   return (
-    <aside className="flex w-72 shrink-0 flex-col gap-4 overflow-y-auto border-r border-[#2a323d] bg-[#171d25] p-3 text-sm">
+    <aside className="flex w-72 shrink-0 flex-col gap-4 overflow-y-auto border-r border-[var(--line)] bg-[var(--panel)] p-3 text-sm">
       <section className="space-y-2">
         <h2 className="text-[11px] font-semibold uppercase tracking-widest text-[#e8a33d]">
           Ingest Papers
@@ -72,7 +72,7 @@ export function Sidebar() {
             onChange={(e) => setPaperTitle(e.target.value)}
             placeholder="Paper title"
             disabled={disabled}
-            className="w-full rounded-lg border border-[#2a323d] bg-[#0f1419] px-2.5 py-1.5 text-xs focus:border-[#e8a33d] focus:outline-none"
+            className="w-full rounded-lg border border-[var(--line)] bg-[var(--bg)] px-2.5 py-1.5 text-xs focus:border-[#e8a33d] focus:outline-none"
           />
           <textarea
             rows={3}
@@ -80,14 +80,14 @@ export function Sidebar() {
             onChange={(e) => setPaperText(e.target.value)}
             placeholder="Paste abstract or paper text"
             disabled={disabled}
-            className="w-full rounded-lg border border-[#2a323d] bg-[#0f1419] px-2.5 py-1.5 text-xs focus:border-[#e8a33d] focus:outline-none"
+            className="w-full rounded-lg border border-[var(--line)] bg-[var(--bg)] px-2.5 py-1.5 text-xs focus:border-[#e8a33d] focus:outline-none"
           />
           <input
             value={paperUrl}
             onChange={(e) => setPaperUrl(e.target.value)}
             placeholder="or arXiv URL (e.g. 2401.12345)"
             disabled={disabled}
-            className="w-full rounded-lg border border-[#2a323d] bg-[#0f1419] px-2.5 py-1.5 text-xs focus:border-[#e8a33d] focus:outline-none"
+            className="w-full rounded-lg border border-[var(--line)] bg-[var(--bg)] px-2.5 py-1.5 text-xs focus:border-[#e8a33d] focus:outline-none"
           />
           <button
             type="submit"
@@ -98,7 +98,7 @@ export function Sidebar() {
           </button>
         </form>
 
-        <label className="flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-dashed border-[#2a323d] bg-[#0f1419] px-3 py-2 text-xs text-[#8b93a0] hover:border-[#e8a33d] hover:text-[#e7e2d6]">
+        <label className="flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-dashed border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-xs text-[var(--mut)] hover:border-[#e8a33d] hover:text-[var(--tx)]">
           <FileUp className="h-3.5 w-3.5" />
           Upload PDF
           <input
@@ -114,14 +114,14 @@ export function Sidebar() {
           type="button"
           disabled={disabled}
           onClick={() => void loadDemo()}
-          className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-[#2a323d] bg-[#222b36] px-3 py-1.5 text-xs hover:border-[#e8a33d] disabled:opacity-50"
+          className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3 py-1.5 text-xs hover:border-[#e8a33d] disabled:opacity-50"
         >
           <Sparkles className="h-3.5 w-3.5 text-[#e8a33d]" />
           Load demo papers
         </button>
       </section>
 
-      <section className="space-y-2 border-t border-[#2a323d] pt-3">
+      <section className="space-y-2 border-t border-[var(--line)] pt-3">
         <h2 className="text-[11px] font-semibold uppercase tracking-widest text-[#e8a33d]">
           Manual Node
         </h2>
@@ -131,7 +131,7 @@ export function Sidebar() {
             value={nodeType}
             onChange={(e) => setNodeType(e.target.value)}
             disabled={disabled}
-            className="w-full rounded-lg border border-[#2a323d] bg-[#0f1419] px-2.5 py-1.5 text-xs focus:border-[#e8a33d] focus:outline-none"
+            className="w-full rounded-lg border border-[var(--line)] bg-[var(--bg)] px-2.5 py-1.5 text-xs focus:border-[#e8a33d] focus:outline-none"
           >
             <option value="note">note</option>
             <option value="dataset">dataset</option>
@@ -144,7 +144,7 @@ export function Sidebar() {
             onChange={(e) => setNodeTitle(e.target.value)}
             placeholder="Node title"
             disabled={disabled}
-            className="w-full rounded-lg border border-[#2a323d] bg-[#0f1419] px-2.5 py-1.5 text-xs focus:border-[#e8a33d] focus:outline-none"
+            className="w-full rounded-lg border border-[var(--line)] bg-[var(--bg)] px-2.5 py-1.5 text-xs focus:border-[#e8a33d] focus:outline-none"
           />
           <textarea
             rows={2}
@@ -152,26 +152,26 @@ export function Sidebar() {
             onChange={(e) => setNodePreview(e.target.value)}
             placeholder="Content / summary"
             disabled={disabled}
-            className="w-full rounded-lg border border-[#2a323d] bg-[#0f1419] px-2.5 py-1.5 text-xs focus:border-[#e8a33d] focus:outline-none"
+            className="w-full rounded-lg border border-[var(--line)] bg-[var(--bg)] px-2.5 py-1.5 text-xs focus:border-[#e8a33d] focus:outline-none"
           />
           <input
             value={nodeLink}
             onChange={(e) => setNodeLink(e.target.value)}
             placeholder="Source URL (optional)"
             disabled={disabled}
-            className="w-full rounded-lg border border-[#2a323d] bg-[#0f1419] px-2.5 py-1.5 text-xs focus:border-[#e8a33d] focus:outline-none"
+            className="w-full rounded-lg border border-[var(--line)] bg-[var(--bg)] px-2.5 py-1.5 text-xs focus:border-[#e8a33d] focus:outline-none"
           />
           <input
             value={nodeTags}
             onChange={(e) => setNodeTags(e.target.value)}
             placeholder="Tags (comma separated)"
             disabled={disabled}
-            className="w-full rounded-lg border border-[#2a323d] bg-[#0f1419] px-2.5 py-1.5 text-xs focus:border-[#e8a33d] focus:outline-none"
+            className="w-full rounded-lg border border-[var(--line)] bg-[var(--bg)] px-2.5 py-1.5 text-xs focus:border-[#e8a33d] focus:outline-none"
           />
           <button
             type="submit"
             disabled={disabled}
-            className="inline-flex w-full items-center justify-center gap-1 rounded-lg border border-[#2a323d] bg-[#222b36] px-3 py-1.5 text-xs hover:border-[#e8a33d] disabled:opacity-50"
+            className="inline-flex w-full items-center justify-center gap-1 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3 py-1.5 text-xs hover:border-[#e8a33d] disabled:opacity-50"
           >
             <Plus className="h-3.5 w-3.5" />
             Add node
@@ -179,7 +179,7 @@ export function Sidebar() {
         </form>
       </section>
 
-      <section className="space-y-2 border-t border-[#2a323d] pt-3">
+      <section className="space-y-2 border-t border-[var(--line)] pt-3">
         <h2 className="text-[11px] font-semibold uppercase tracking-widest text-[#e8a33d]">
           Replication &amp; Branch
         </h2>
@@ -187,7 +187,7 @@ export function Sidebar() {
           type="button"
           disabled={disabled || !selectedClaim}
           onClick={() => selectedClaim && void replicateClaim(selectedClaim.id)}
-          className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-[#2a323d] bg-[#222b36] px-3 py-1.5 text-xs hover:border-[#e8a33d] disabled:opacity-40"
+          className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3 py-1.5 text-xs hover:border-[#e8a33d] disabled:opacity-40"
           title={selectedClaim ? 'Replicate selected claim' : 'Select a claim node first'}
         >
           <FlaskConical className="h-3.5 w-3.5 text-[#b392e8]" />
@@ -199,7 +199,7 @@ export function Sidebar() {
             onChange={(e) => setForkLr(e.target.value)}
             placeholder="What-if lr (e.g. 0.1)"
             disabled={disabled}
-            className="min-w-0 flex-1 rounded-lg border border-[#2a323d] bg-[#0f1419] px-2 py-1 text-xs focus:border-[#e8a33d] focus:outline-none"
+            className="min-w-0 flex-1 rounded-lg border border-[var(--line)] bg-[var(--bg)] px-2 py-1 text-xs focus:border-[#e8a33d] focus:outline-none"
           />
           <button
             type="button"
@@ -211,7 +211,7 @@ export function Sidebar() {
                 setForkLr('');
               }
             }}
-            className="inline-flex items-center gap-1 rounded-lg border border-[#2a323d] bg-[#222b36] px-2.5 py-1 text-xs hover:border-[#e8a33d] disabled:opacity-40"
+            className="inline-flex items-center gap-1 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1 text-xs hover:border-[#e8a33d] disabled:opacity-40"
           >
             <GitFork className="h-3.5 w-3.5" />
             Fork

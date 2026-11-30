@@ -91,7 +91,7 @@ export function WhyPanel() {
 
   return (
     <div className="flex flex-col p-3.5 text-sm">
-      <div className="flex items-center justify-between border-b border-[#2a323d] pb-2">
+      <div className="flex items-center justify-between border-b border-[var(--line)] pb-2">
         <h2 className="text-xs font-semibold uppercase tracking-widest text-[#e8a33d]">
           Why? Explainability
         </h2>
@@ -102,13 +102,13 @@ export function WhyPanel() {
             selectEdge(null);
           }}
           title="Close (Esc)"
-          className="rounded p-1 text-[#8b93a0] hover:bg-[#222b36] hover:text-[#e7e2d6]"
+          className="rounded p-1 text-[var(--mut)] hover:bg-[var(--surface)] hover:text-[var(--tx)]"
         >
           <X className="h-4 w-4" />
         </button>
       </div>
 
-      {loading && <p className="mt-4 text-xs text-[#8b93a0]">Loading evidence &amp; formula...</p>}
+      {loading && <p className="mt-4 text-xs text-[var(--mut)]">Loading evidence &amp; formula...</p>}
 
       {error && (
         <div className="mt-3 rounded-lg border border-[#e5645c] bg-[#2a1717] p-2.5 text-xs">
@@ -126,17 +126,17 @@ export function WhyPanel() {
       {!loading && !error && why && (
         <div className="mt-3 space-y-4">
           {/* 1. One-line verdict */}
-          <div className="rounded-lg border border-[#e8a33d]/50 bg-[#0f1419] p-2.5 text-xs font-medium text-[#e7e2d6]">
+          <div className="rounded-lg border border-[#e8a33d]/50 bg-[var(--bg)] p-2.5 text-xs font-medium text-[var(--tx)]">
             {why.verdict}
           </div>
 
           {/* 2 & 3. Evidence list with Observed/Inferred/Associated + EvidenceChip + Highlighted quote */}
           <section className="space-y-2">
-            <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#8b93a0]">
+            <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[var(--mut)]">
               Evidence ({why.evidence.length})
             </h3>
             {why.evidence.length === 0 ? (
-              <p className="text-xs text-[#8b93a0]">No validated quotes or stored runs yet.</p>
+              <p className="text-xs text-[var(--mut)]">No validated quotes or stored runs yet.</p>
             ) : (
               why.evidence.map((ev, idx) => {
                 const src = nodes.find((n) => n.id === ev.source_node_id);
@@ -144,7 +144,7 @@ export function WhyPanel() {
                 return (
                   <div
                     key={`${ev.edge_id ?? ev.source_node_id}-${idx}`}
-                    className="space-y-1.5 rounded-lg border border-[#2a323d] bg-[#0f1419] p-2.5"
+                    className="space-y-1.5 rounded-lg border border-[var(--line)] bg-[var(--bg)] p-2.5"
                   >
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span
@@ -163,8 +163,8 @@ export function WhyPanel() {
                       />
                     </div>
                     {ev.quote && (
-                      <blockquote className="rounded border-l-2 border-[#e8a33d] bg-[#171d25] px-2 py-1.5 font-mono text-[11px] leading-relaxed text-[#e7e2d6]">
-                        <mark className="bg-[#e8a33d]/20 px-0.5 text-[#e7e2d6]">{ev.quote}</mark>
+                      <blockquote className="rounded border-l-2 border-[#e8a33d] bg-[var(--panel)] px-2 py-1.5 font-mono text-[11px] leading-relaxed text-[var(--tx)]">
+                        <mark className="bg-[#e8a33d]/20 px-0.5 text-[var(--tx)]">{ev.quote}</mark>
                       </blockquote>
                     )}
                   </div>
@@ -174,13 +174,13 @@ export function WhyPanel() {
           </section>
 
           {/* 4. Confidence & Evidence meters + formula steps */}
-          <section className="space-y-2 rounded-lg border border-[#2a323d] bg-[#0f1419] p-2.5">
+          <section className="space-y-2 rounded-lg border border-[var(--line)] bg-[var(--bg)] p-2.5">
             <ConfidenceMeter value={why.confidence} />
             <EvidenceMeter value={why.evidence_strength} />
-            <div className="mt-2 space-y-1 border-t border-[#2a323d] pt-2">
+            <div className="mt-2 space-y-1 border-t border-[var(--line)] pt-2">
               {why.formula_steps.map((step, i) => (
                 <div key={i} className="flex items-center justify-between text-xs">
-                  <span className="text-[#8b93a0]">{step.label}</span>
+                  <span className="text-[var(--mut)]">{step.label}</span>
                   <span className="font-mono font-medium">
                     {step.delta >= 0 ? `+${step.delta.toFixed(2)}` : step.delta.toFixed(2)}
                   </span>
@@ -190,7 +190,7 @@ export function WhyPanel() {
           </section>
 
           {/* 5. Actions: Accept, Reject, Edit, Re-run Skeptic, Open in focused view */}
-          <section className="space-y-2 border-t border-[#2a323d] pt-3">
+          <section className="space-y-2 border-t border-[var(--line)] pt-3">
             {activeEdge && (
               <div className="flex flex-wrap gap-1.5">
                 <button
@@ -212,7 +212,7 @@ export function WhyPanel() {
                 <button
                   type="button"
                   onClick={() => setEditingEdge((v) => !v)}
-                  className="inline-flex items-center gap-1 rounded-lg border border-[#2a323d] bg-[#222b36] px-2.5 py-1 text-xs hover:border-[#e8a33d]"
+                  className="inline-flex items-center gap-1 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1 text-xs hover:border-[#e8a33d]"
                 >
                   <Pencil className="h-3.5 w-3.5" />
                   Edit
@@ -230,7 +230,7 @@ export function WhyPanel() {
                     loadWhy,
                   );
                 }}
-                className="w-full rounded-lg border border-[#2a323d] bg-[#0f1419] px-2 py-1 text-xs"
+                className="w-full rounded-lg border border-[var(--line)] bg-[var(--bg)] px-2 py-1 text-xs"
               >
                 {EDGE_RELATIONS.map((rel) => (
                   <option key={rel} value={rel}>
@@ -244,7 +244,7 @@ export function WhyPanel() {
               <button
                 type="button"
                 onClick={() => void refreshGraph().then(loadWhy)}
-                className="inline-flex items-center gap-1 rounded-lg border border-[#2a323d] bg-[#222b36] px-2.5 py-1 text-xs hover:border-[#e8a33d]"
+                className="inline-flex items-center gap-1 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1 text-xs hover:border-[#e8a33d]"
               >
                 <RefreshCw className="h-3.5 w-3.5" />
                 Re-run Skeptic
@@ -252,7 +252,7 @@ export function WhyPanel() {
               <button
                 type="button"
                 onClick={() => focusNode(targetNodeId)}
-                className="inline-flex items-center gap-1 rounded-lg border border-[#2a323d] bg-[#222b36] px-2.5 py-1 text-xs hover:border-[#e8a33d]"
+                className="inline-flex items-center gap-1 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1 text-xs hover:border-[#e8a33d]"
               >
                 <Focus className="h-3.5 w-3.5" />
                 Open in focused view

@@ -60,8 +60,8 @@ export function BranchDiff() {
 
   return (
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/70 p-6">
-      <div className="flex max-h-[85vh] w-full max-w-5xl flex-col rounded-xl border border-[#2a323d] bg-[#171d25] shadow-2xl">
-        <div className="flex items-center justify-between border-b border-[#2a323d] px-5 py-3">
+      <div className="flex max-h-[85vh] w-full max-w-5xl flex-col rounded-xl border border-[var(--line)] bg-[var(--panel)] shadow-2xl">
+        <div className="flex items-center justify-between border-b border-[var(--line)] px-5 py-3">
           <div className="flex items-center gap-3">
             <h2 className="text-sm font-semibold uppercase tracking-wider text-[#e8a33d]">
               Branch &amp; Diff
@@ -71,7 +71,7 @@ export function BranchDiff() {
                 aria-label="Compare branch"
                 value={targetBranchId}
                 onChange={(e) => setCompareId(e.target.value)}
-                className="rounded-lg border border-[#2a323d] bg-[#0f1419] px-2.5 py-1 text-xs"
+                className="rounded-lg border border-[var(--line)] bg-[var(--bg)] px-2.5 py-1 text-xs"
               >
                 {otherBranches.map((b) => (
                   <option key={b.id} value={b.id}>
@@ -96,7 +96,7 @@ export function BranchDiff() {
                 <button
                   type="button"
                   onClick={() => setDiffOpen(false)}
-                  className="rounded-lg border border-[#2a323d] bg-[#222b36] px-3 py-1 text-xs hover:border-[#e8a33d]"
+                  className="rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3 py-1 text-xs hover:border-[#e8a33d]"
                 >
                   Keep
                 </button>
@@ -118,7 +118,7 @@ export function BranchDiff() {
               type="button"
               onClick={() => setDiffOpen(false)}
               title="Close (Esc)"
-              className="rounded p-1 text-[#8b93a0] hover:bg-[#222b36] hover:text-[#e7e2d6]"
+              className="rounded p-1 text-[var(--mut)] hover:bg-[var(--surface)] hover:text-[var(--tx)]"
             >
               <X className="h-4 w-4" />
             </button>
@@ -127,12 +127,12 @@ export function BranchDiff() {
 
         <div className="flex-1 overflow-y-auto p-5 text-sm">
           {!targetBranch && (
-            <p className="py-8 text-center text-[#8b93a0]">
+            <p className="py-8 text-center text-[var(--mut)]">
               No forked branches yet. Use &ldquo;Fork branch &amp; re-run&rdquo; in the sidebar first.
             </p>
           )}
           {targetBranch && loading && (
-            <p className="py-8 text-center text-[#8b93a0]">Computing branch diff...</p>
+            <p className="py-8 text-center text-[var(--mut)]">Computing branch diff...</p>
           )}
           {targetBranch && error && (
             <div className="rounded-lg border border-[#e5645c] bg-[#2a1717] p-3 text-xs">
@@ -147,7 +147,7 @@ export function BranchDiff() {
             </div>
           )}
           {targetBranch && !loading && !error && items.length === 0 && (
-            <p className="py-8 text-center text-[#8b93a0]">
+            <p className="py-8 text-center text-[var(--mut)]">
               Waiting for branch experiment runs to finish...
             </p>
           )}
@@ -161,9 +161,9 @@ export function BranchDiff() {
                 const up = delta >= 0;
 
                 return (
-                  <div key={idx} className="rounded-xl border border-[#2a323d] bg-[#0f1419] p-4">
+                  <div key={idx} className="rounded-xl border border-[var(--line)] bg-[var(--bg)] p-4">
                     <div className="flex items-center justify-between gap-2">
-                      <h3 className="font-medium text-[#e7e2d6]">{item.claim}</h3>
+                      <h3 className="font-medium text-[var(--tx)]">{item.claim}</h3>
                       <span
                         className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 font-mono text-xs ${
                           up
@@ -179,7 +179,7 @@ export function BranchDiff() {
 
                     <table className="mt-3 w-full border-collapse text-xs">
                       <thead>
-                        <tr className="border-b border-[#2a323d] text-left text-[10px] uppercase text-[#8b93a0]">
+                        <tr className="border-b border-[var(--line)] text-left text-[10px] uppercase text-[var(--mut)]">
                           <th className="py-1.5">Metric / Config</th>
                           <th className="py-1.5">Reported</th>
                           <th className="py-1.5">{mainBranch?.name ?? 'main'}</th>
@@ -187,13 +187,13 @@ export function BranchDiff() {
                         </tr>
                       </thead>
                       <tbody>
-                        <tr className="border-b border-[#2a323d]/60">
+                        <tr className="border-b border-[var(--line)]/60">
                           <td className="py-2 font-medium">Accuracy</td>
                           <td className="py-2 font-mono">{rep != null ? `${rep}%` : 'n/a'}</td>
                           <td className="py-2 font-mono">
                             {base.accuracy.toFixed(1)}%
                             {base.gap != null && (
-                              <span className="ml-1 text-[10px] text-[#8b93a0]">
+                              <span className="ml-1 text-[10px] text-[var(--mut)]">
                                 (gap {base.gap.toFixed(1)})
                               </span>
                             )}
@@ -201,16 +201,16 @@ export function BranchDiff() {
                           <td className="py-2 font-mono">
                             {branch.accuracy.toFixed(1)}%
                             {branch.gap != null && (
-                              <span className="ml-1 text-[10px] text-[#8b93a0]">
+                              <span className="ml-1 text-[10px] text-[var(--mut)]">
                                 (gap {branch.gap.toFixed(1)})
                               </span>
                             )}
                           </td>
                         </tr>
                         {Object.entries(item.changed).map(([k, [v1, v2]]) => (
-                          <tr key={k} className="border-b border-[#2a323d]/60">
-                            <td className="py-1.5 font-mono text-[#8b93a0]">{k}</td>
-                            <td className="py-1.5 text-[#8b93a0]">—</td>
+                          <tr key={k} className="border-b border-[var(--line)]/60">
+                            <td className="py-1.5 font-mono text-[var(--mut)]">{k}</td>
+                            <td className="py-1.5 text-[var(--mut)]">—</td>
                             <td className="py-1.5 font-mono">{JSON.stringify(v1)}</td>
                             <td className="py-1.5 font-mono text-[#e8a33d]">{JSON.stringify(v2)}</td>
                           </tr>
@@ -218,7 +218,7 @@ export function BranchDiff() {
                       </tbody>
                     </table>
 
-                    <p className="mt-3 rounded-lg border border-[#2a323d] bg-[#171d25] p-2.5 text-xs text-[#e7e2d6]">
+                    <p className="mt-3 rounded-lg border border-[var(--line)] bg-[var(--panel)] p-2.5 text-xs text-[var(--tx)]">
                       {item.explanation}
                     </p>
                   </div>

@@ -13,7 +13,7 @@ export function ListView() {
 
   if (visible.length === 0) {
     return (
-      <div className="flex h-full items-center justify-center p-6 text-sm text-[#8b93a0]">
+      <div className="flex h-full items-center justify-center p-6 text-sm text-[var(--mut)]">
         No nodes in this workspace yet.
       </div>
     );
@@ -23,7 +23,7 @@ export function ListView() {
     <div className="h-full overflow-auto p-4 text-xs">
       <table className="w-full border-collapse">
         <thead>
-          <tr className="border-b border-[#2a323d] text-left text-[11px] uppercase text-[#8b93a0]">
+          <tr className="border-b border-[var(--line)] text-left text-[11px] uppercase text-[var(--mut)]">
             <th className="py-2 pr-3">Type</th>
             <th className="py-2 pr-3">Title</th>
             <th className="py-2 pr-3">Tags</th>
@@ -43,19 +43,19 @@ export function ListView() {
               <tr
                 key={n.id}
                 onClick={() => selectNode(n.id)}
-                className="cursor-pointer border-b border-[#2a323d]/60 hover:bg-[#171d25]"
+                className="cursor-pointer border-b border-[var(--line)]/60 hover:bg-[var(--panel)]"
               >
                 <td className="py-2 pr-3">
-                  <span className="rounded-full border border-[#2a323d] px-2 py-0.5 text-[10px] uppercase text-[#e8a33d]">
+                  <span className="rounded-full border border-[var(--line)] px-2 py-0.5 text-[10px] uppercase text-[#e8a33d]">
                     {n.type}
                   </span>
                 </td>
                 <td className="py-2 pr-3 font-medium">{n.title}</td>
-                <td className="py-2 pr-3 text-[#8b93a0]">{n.tags || '—'}</td>
+                <td className="py-2 pr-3 text-[var(--mut)]">{n.tags || '—'}</td>
                 <td className="py-2 pr-3 font-mono">
                   {conf !== null ? `${conf.toFixed(2)} / ${ev !== null ? ev.toFixed(2) : 'n/a'}` : '—'}
                 </td>
-                <td className="py-2 pr-3 text-[#8b93a0]">
+                <td className="py-2 pr-3 text-[var(--mut)]">
                   {(n.note || n.preview).slice(0, 90) || '—'}
                 </td>
                 <td className="py-2 text-right">
@@ -66,7 +66,7 @@ export function ListView() {
                       setViewMode('graph');
                       focusNode(n.id);
                     }}
-                    className="inline-flex items-center gap-1 rounded border border-[#2a323d] px-2 py-0.5 text-[11px] hover:border-[#e8a33d]"
+                    className="inline-flex items-center gap-1 rounded border border-[var(--line)] px-2 py-0.5 text-[11px] hover:border-[#e8a33d]"
                   >
                     <Focus className="h-3 w-3" />
                     Focus

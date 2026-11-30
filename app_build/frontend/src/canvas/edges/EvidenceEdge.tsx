@@ -54,7 +54,7 @@ function relationStyle(relation: string, status: string) {
       return { color: '#6aa7e8', dash: dotted, width: 1.5, Icon: ArrowRight, text: 'derived-from' };
     default:
       return {
-        color: '#8b93a0',
+        color: 'var(--mut)',
         dash: dotted,
         width: 1.5,
         Icon: GitCommitHorizontal,
@@ -109,13 +109,13 @@ export const EvidenceEdge = memo(function EvidenceEdge({
             transform: `translate(-50%, -50%) translate(${labelX}px,${labelY}px)`,
             pointerEvents: 'all',
           }}
-          className="nodrag nopan flex items-center gap-1 rounded-md border bg-[#0f1419]/95 px-1.5 py-0.5 text-[10px] shadow"
+          className="nodrag nopan flex items-center gap-1 rounded-md border bg-[var(--bg)]/95 px-1.5 py-0.5 text-[10px] shadow"
         >
           <Icon className="h-3 w-3 shrink-0" style={{ color }} />
           <span style={{ color }}>{text}</span>
 
           {status === 'suggested' && !editing && (
-            <span className="ml-1 inline-flex items-center gap-0.5 border-l border-[#2a323d] pl-1">
+            <span className="ml-1 inline-flex items-center gap-0.5 border-l border-[var(--line)] pl-1">
               <button
                 type="button"
                 title="Accept"
@@ -161,7 +161,7 @@ export const EvidenceEdge = memo(function EvidenceEdge({
                 setEditing(false);
                 void patchEdge(id, { relation: e.target.value, status: 'accepted' });
               }}
-              className="ml-1 rounded border border-[#2a323d] bg-[#171d25] px-1 py-0.5 text-[10px] text-[#e7e2d6]"
+              className="ml-1 rounded border border-[var(--line)] bg-[var(--panel)] px-1 py-0.5 text-[10px] text-[var(--tx)]"
             >
               {EDGE_RELATIONS.map((rel) => (
                 <option key={rel} value={rel}>

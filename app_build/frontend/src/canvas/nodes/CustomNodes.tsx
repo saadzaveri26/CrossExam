@@ -66,7 +66,7 @@ const BaseNodeCard = memo(function BaseNodeCard({ data, selected }: NodeProps<Cr
   const apiNode = data.node;
   const meta = apiNode.metadata ?? {};
   const style = TYPE_STYLE[apiNode.type] ?? TYPE_STYLE.note;
-  const tags = apiNode.tags
+  const tags = (apiNode.tags ?? '')
     .split(',')
     .map((t) => t.trim())
     .filter(Boolean)
@@ -100,8 +100,8 @@ const BaseNodeCard = memo(function BaseNodeCard({ data, selected }: NodeProps<Cr
 
   return (
     <div
-      className={`w-60 rounded-xl border bg-[#171d25] p-2.5 text-[#e7e2d6] shadow-md transition-shadow ${style.border} ${
-        selected ? 'ring-2 ring-white/80' : ''
+      className={`w-60 rounded-xl border bg-[var(--panel)] p-2.5 text-[var(--tx)] shadow-md transition-shadow ${style.border} ${
+        selected ? 'ring-2 ring-[#e8a33d]' : ''
       }`}
     >
       <Handle type="target" position={Position.Left} className="!h-2 !w-2 !bg-[#8b93a0]" />
@@ -159,7 +159,7 @@ const BaseNodeCard = memo(function BaseNodeCard({ data, selected }: NodeProps<Cr
           {tags.map((tag) => (
             <span
               key={tag}
-              className="rounded-full border border-[#2a323d] bg-[#0f1419] px-1.5 py-0.5 text-[10px] text-[#8b93a0]"
+              className="rounded-full border border-[var(--line)] bg-[var(--bg)] px-1.5 py-0.5 text-[10px] text-[var(--mut)]"
             >
               {tag}
             </span>
