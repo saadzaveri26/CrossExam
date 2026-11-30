@@ -44,7 +44,7 @@ test('buildCityLayout is deterministic and places buildings without overlapping'
 
   // Min height visible even at 0.05 confidence
   const c2 = first.buildings.find((b) => b.id === 'c2')!;
-  assert.ok(c2.height >= 0.65);
+  assert.ok(c2.height >= 0.6 && c2.height <= 4.0);
 
   // No two buildings occupy the exact same footprint
   for (let i = 0; i < first.buildings.length; i++) {
@@ -53,6 +53,35 @@ test('buildCityLayout is deterministic and places buildings without overlapping'
       const b = first.buildings[j];
       const dist = Math.hypot(a.x - b.x, a.z - b.z);
       assert.ok(dist > 1.0, `Buildings ${a.id} and ${b.id} overlap (dist=${dist})`);
+    }
+  }
+});
+
+test('buildCityLayout handles 2, 12, and 60 claims without overlaps', () => {
+  for (const count of [2, 12, 60]) {
+    const nodes: ApiNode[] = [];
+    for (let i = 0; i < 3; i++) {
+      nodes.push(makeNode({ id: `p_${i}`, type: 'paper', title: `Paper ${i}`, metadata: { cluster: i } }));
+    }
+    for (let i = 0; i < count; i++) {
+      nodes.push(
+        makeNode({
+          id: `c_${i}`,
+          type: 'claim',
+          title: `Claim ${i}`,
+          metadata: { cluster: i % 3, confidence: (i % 10) / 10 },
+        }),
+      );
+    }
+    const layout = buildCityLayout(nodes, []);
+    assert.equal(layout.buildings.length, nodes.length);
+    for (let i = 0; i < layout.buildings.length; i++) {
+      for (let j = i + 1; j < layout.buildings.length; j++) {
+        const a = layout.buildings[i];
+        const b = layout.buildings[j];
+        const dist = Math.hypot(a.x - b.x, a.z - b.z);
+        assert.ok(dist > 1.0, `Overlap at count=${count}: ${a.id} and ${b.id} (dist=${dist})`);
+      }
     }
   }
 });

@@ -206,6 +206,14 @@ export const api = {
       method: 'PATCH',
       body: JSON.stringify(payload),
     }),
+  addEdge: (
+    workspaceId: string,
+    payload: { source: string; target: string; relation: string; reason?: string; branch?: string | null },
+  ) =>
+    request<{ id: string }>(`/workspaces/${workspaceId}/edges`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
   getEvents: (workspaceId: string, branchId?: string | null) =>
     request<AgentEvent[]>(
       `/events?workspace=${encodeURIComponent(workspaceId)}${branchId ? `&branch=${encodeURIComponent(branchId)}` : ''}`,

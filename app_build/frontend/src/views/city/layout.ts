@@ -7,6 +7,7 @@ export interface CityDistrict {
   key: string;
   label: string;
   cluster: number | null;
+  claimCount: number;
   x: number;
   z: number;
   width: number;
@@ -176,6 +177,7 @@ export function buildCityLayout(nodes: ApiNode[], edges: ApiEdge[]): CityLayout 
       key,
       label: grp.label,
       cluster: grp.cluster,
+      claimCount: grp.nodes.filter((n) => n.type === 'claim').length,
       x: dx,
       z: dz,
       width: DISTRICT_SIZE,
@@ -284,7 +286,7 @@ export function buildCityLayout(nodes: ApiNode[], edges: ApiEdge[]): CityLayout 
         const conf = num(n.metadata?.confidence);
         const ev = num(n.metadata?.evidence_strength);
         const st = getClaimStatus(n, edges);
-        const height = Math.max(0.65, 0.5 + (conf ?? 0.5) * 3.6);
+        const height = Math.min(4.0, Math.max(0.6, 0.6 + (conf ?? 0.5) * 3.4));
         buildings.push({
           id: n.id,
           node: n,
@@ -292,9 +294,9 @@ export function buildCityLayout(nodes: ApiNode[], edges: ApiEdge[]): CityLayout 
           x: bx,
           y: height / 2,
           z: bz,
-          width: 1.25,
+          width: 1.2,
           height,
-          depth: 1.25,
+          depth: 1.2,
           color: STATUS_COLORS[st],
           status: st,
           icon: iconForStatus(st),
