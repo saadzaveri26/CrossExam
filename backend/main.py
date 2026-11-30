@@ -1,0 +1,201 @@
+import asyncio, json, os, re, threading, urllib.request, xml.etree.ElementTree as ET
+from contextlib import asynccontextmanager
+from typing import Optional
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect, UploadFile, File, Form, HTTPException
+from fastapi.responses import PlainTextResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.metrics.pairwise import cosine_similarity
+import db, agents
+
+clients, loop = set(), None
+def broadcast(ev):
+    if loop: asyncio.run_coroutine_threadsafe(_send(ev), loop)
+async def _send(ev):
+    for c in list(clients):
+        try: await c.send_json(ev)
+        except Exception: clients.discard(c)
+
+@asynccontextmanager
+async def lifespan(app):
+    global loop
+    loop = asyncio.get_running_loop(); agents.EMIT = broadcast; yield
+
+app = FastAPI(title="CrossExam", lifespan=lifespan)
+bg = lambda fn, *a, **k: threading.Thread(target=fn, args=a, kwargs=k, daemon=True).start()
+MAX_PDF_BYTES = 10 * 1024 * 1024
+MAX_PDF_TEXT = 20_000
+
+class WS(BaseModel): name: str
+class Paper(BaseModel): title: str = ""; text: str = ""; url: str = ""; branch: Optional[str] = None
+class NodeIn(BaseModel): type: str = "note"; title: str; link: str = ""; preview: str = ""; tags: str = ""; branch: Optional[str] = None
+class EdgeIn(BaseModel): source: str; target: str; relation: str = "related"; reason: str = ""; branch: Optional[str] = None
+class EdgePatch(BaseModel): status: Optional[str] = None; relation: Optional[str] = None
+class Rep(BaseModel): claim_id: str; overrides: dict = {}; demo_fault: bool = True; branch: Optional[str] = None
+class BranchIn(BaseModel): name: str; overrides: dict = {}; parent: Optional[str] = None; demo_fault: bool = False
+class Override(BaseModel): confidence: Optional[float] = None
+class Pos(BaseModel): x: float; y: float
+
+def br(ws, b): return b or db.main_branch(ws)
+
+@app.websocket("/ws")
+async def ws_endpoint(ws: WebSocket):
+    await ws.accept(); clients.add(ws)
+    try:
+        while True: await ws.receive_text()
+    except WebSocketDisconnect: clients.discard(ws)
+
+# ---- workspaces ----
+@app.get("/api/workspaces")
+def list_ws(): return db.rows("SELECT * FROM workspaces ORDER BY created DESC")
+@app.post("/api/workspaces")
+def new_ws(b: WS): return {"id": db.create_workspace(b.name)}
+@app.get("/api/workspaces/{ws}/graph")
+def graph(ws: str, branch: Optional[str] = None):
+    b = br(ws, branch); nodes = db.rows("SELECT * FROM nodes WHERE branch_id=?", (b,))
+    for n in nodes:
+        n["metadata"] = json.loads(n["metadata"] or "{}"); n["metadata"].pop("text", None); n["metadata"].pop("log", None)
+    return {"nodes": nodes, "edges": db.rows("SELECT * FROM edges WHERE branch_id=?", (b,)),
+            "branches": db.rows("SELECT id,name,parent_id,config FROM branches WHERE workspace_id=?", (ws,)), "branch": b}
+
+# ---- ingestion ----
+def fetch_arxiv(url):
+    m = re.search(r"(\d{4}\.\d{4,5})", url)
+    if not m: raise HTTPException(400, "Could not find an arXiv id in the URL")
+    root = ET.fromstring(urllib.request.urlopen(f"http://export.arxiv.org/api/query?id_list={m.group(1)}", timeout=15).read())
+    e = root.find("{http://www.w3.org/2005/Atom}entry")
+    return " ".join(e.find("{http://www.w3.org/2005/Atom}title").text.split()), " ".join(e.find("{http://www.w3.org/2005/Atom}summary").text.split())
+
+def extract_pdf_text(data, filename):
+    import fitz
+    if not filename.lower().endswith(".pdf"):
+        raise HTTPException(400, "Upload a PDF file")
+    if len(data) > MAX_PDF_BYTES:
+        raise HTTPException(413, "PDF must be 10 MB or smaller")
+    if not data.startswith(b"%PDF-"):
+        raise HTTPException(400, "The uploaded file is not a valid PDF")
+    try:
+        doc = fitz.open(stream=data, filetype="pdf")
+    except fitz.FileDataError as exc:
+        raise HTTPException(400, "The uploaded PDF could not be opened") from exc
+    try:
+        text = " ".join(page.get_text() for page in doc)[:MAX_PDF_TEXT]
+    finally:
+        doc.close()
+    if not text.strip():
+        raise HTTPException(400, "No readable text found in the PDF")
+    return text
+
+@app.post("/api/workspaces/{ws}/papers")
+def add_paper(ws: str, p: Paper):
+    title, text = p.title, p.text
+    if p.url and not text: title, text = fetch_arxiv(p.url)
+    if not text: raise HTTPException(400, "Provide text or an arXiv url")
+    bg(agents.ingest_pipeline, ws, br(ws, p.branch), title or "Untitled paper", text, p.url); return {"ok": True}
+@app.post("/api/workspaces/{ws}/upload")
+async def upload_pdf(ws: str, file: UploadFile = File(...), branch: Optional[str] = Form(None)):
+    if not db.one("SELECT 1 FROM workspaces WHERE id=?", (ws,)):
+        raise HTTPException(404, "Workspace not found")
+    branch_id = br(ws, branch)
+    if not db.one("SELECT 1 FROM branches WHERE id=? AND workspace_id=?", (branch_id, ws)):
+        raise HTTPException(404, "Branch not found")
+    filename = file.filename or ""
+    if not filename.lower().endswith(".pdf"):
+        raise HTTPException(400, "Upload a PDF file")
+    data = await file.read(MAX_PDF_BYTES + 1)
+    text = extract_pdf_text(data, filename)
+    bg(agents.ingest_pipeline, ws, branch_id, filename, text)
+    return {"ok": True}
+
+# ---- nodes / edges ----
+@app.post("/api/workspaces/{ws}/nodes")
+def add_node(ws: str, n: NodeIn):
+    b = br(ws, n.branch); nid = db.add_node(ws, b, n.type, n.title, n.link, n.preview, {"text": n.preview}, n.tags)
+    bg(lambda: (agents.cluster(ws, b), [agents.skeptic(ws, b, c["id"]) for c in db.rows("SELECT id FROM nodes WHERE branch_id=? AND type='claim'", (b,))])); return {"id": nid}
+@app.patch("/api/nodes/{nid}")
+def patch_node(nid: str, body: dict):
+    for k in ("title", "preview", "tags", "link"):
+        if k in body: db.run(f"UPDATE nodes SET {k}=? WHERE id=?", (body[k], nid))
+    if "meta" in body: db.set_meta(nid, **body["meta"])
+    return {"ok": True}
+@app.delete("/api/nodes/{nid}")
+def del_node(nid: str):
+    db.run("DELETE FROM edges WHERE source=? OR target=?", (nid, nid)); db.run("DELETE FROM nodes WHERE id=?", (nid,)); return {"ok": True}
+@app.post("/api/workspaces/{ws}/edges")
+def add_edge(ws: str, e: EdgeIn): return {"id": db.add_edge(ws, br(ws, e.branch), e.source, e.target, e.relation, e.reason)}
+@app.patch("/api/edges/{eid}")
+def patch_edge(eid: str, p: EdgePatch):
+    if p.status: db.run("UPDATE edges SET status=? WHERE id=?", (p.status, eid))
+    if p.relation: db.run("UPDATE edges SET relation=? WHERE id=?", (p.relation, eid))
+    e = db.one("SELECT * FROM edges WHERE id=?", (eid,))
+    for t in (e["target"], e["source"]):
+        n = db.get_node(t)
+        if n and n["type"] == "claim": agents.recompute(e["workspace_id"], e["branch_id"], t)
+    return {"ok": True}
+@app.post("/api/nodes/{nid}/override")
+def override(nid: str, o: Override):
+    if o.confidence is None:
+        n = db.get_node(nid); n["metadata"].pop("override", None); db.run("UPDATE nodes SET metadata=? WHERE id=?", (json.dumps(n["metadata"]), nid))
+        agents.recompute(n["workspace_id"], n["branch_id"], nid)
+    else: db.set_meta(nid, override=o.confidence, confidence=o.confidence)
+    return {"ok": True}
+
+# ---- experiments, branches, diff ----
+@app.post("/api/workspaces/{ws}/replicate")
+def replicate(ws: str, r: Rep): bg(agents.replicate, ws, br(ws, r.branch), r.claim_id, r.overrides, r.demo_fault); return {"ok": True}
+@app.post("/api/workspaces/{ws}/branches")
+def branch(ws: str, b: BranchIn): bg(agents.branch_rerun, ws, b.parent or db.main_branch(ws), b.name, b.overrides, b.demo_fault); return {"ok": True}
+@app.get("/api/workspaces/{ws}/diff")
+def diff(ws: str, a: str, b: str): return agents.diff(ws, a, b)
+
+# ---- control panel ----
+@app.get("/api/workspaces/{ws}/events")
+def events(ws: str, limit: int = 200): return db.rows("SELECT * FROM events WHERE workspace_id=? ORDER BY id DESC LIMIT ?", (ws, limit))[::-1]
+@app.post("/api/approvals/{aid}/{decision}")
+def approve(aid: str, decision: str): return {"ok": agents.decide(aid, decision == "approve")}
+@app.post("/api/pause")
+def pause(): agents.RUNNING.clear(); return {"paused": True}
+@app.post("/api/resume")
+def resume(): agents.RUNNING.set(); return {"paused": False}
+@app.get("/api/status")
+def status():
+    return {"paused": not agents.RUNNING.is_set(), "pending": len(agents.APPROVALS), "agents": agents.leaderboard(),
+            "scars": db.one("SELECT COUNT(*) n FROM scars")["n"], "memory_hits": db.one("SELECT COUNT(*) n FROM events WHERE action LIKE 'Memory hit%'")["n"]}
+@app.get("/api/leaderboard")
+def lb(): return agents.leaderboard()
+
+# ---- search + export + demo ----
+@app.get("/api/workspaces/{ws}/search")
+def search(ws: str, q: str, branch: Optional[str] = None):
+    ns = db.rows("SELECT id,title,preview,tags,metadata FROM nodes WHERE branch_id=?", (br(ws, branch),))
+    if not ns or not q.strip(): return []
+    docs = [f"{n['title']} {n['preview']} {n['tags']}" for n in ns]
+    vec = TfidfVectorizer(stop_words="english").fit(docs + [q]); s = cosine_similarity(vec.transform([q]), vec.transform(docs))[0]
+    return [{"id": n["id"], "title": n["title"], "score": float(x)} for n, x in sorted(zip(ns, s), key=lambda t: -t[1]) if x > 0.02 or q.lower() in n["title"].lower()][:8]
+
+@app.get("/api/workspaces/{ws}/export.md", response_class=PlainTextResponse)
+def export(ws: str, branch: Optional[str] = None):
+    b = br(ws, branch); g = graph(ws, b); name = db.one("SELECT name FROM workspaces WHERE id=?", (ws,))["name"]
+    T = {n["id"]: n for n in g["nodes"]}; md = [f"# Literature map: {name}\n"]
+    for t, h in (("paper", "Papers"), ("claim", "Claims and evidence"), ("scar", "Failure scars"), ("success", "Successful runs"), ("note", "Notes")):
+        items = [n for n in g["nodes"] if n["type"] == t]
+        if not items: continue
+        md.append(f"\n## {h}\n")
+        for n in items:
+            md.append(f"- **{n['title']}**" + (f" (confidence {n['metadata'].get('confidence')})" if t == "claim" else "") + (f": {n['preview'][:200]}" if t != "claim" else ""))
+            if t == "claim":
+                for e in g["edges"]:
+                    if e["target"] == n["id"] and e["relation"] in ("supports", "contradicts") and e["status"] != "rejected":
+                        md.append(f"  - {e['relation']} ← {T[e['source']]['title']}: {e['reason']}")
+    return "\n".join(md)
+
+DEMO = [("Fast Digit Classifier", "We study linear classifiers on the digits dataset. Our SGD logistic regression achieves 96% accuracy on digits with learning rate 0.01. The method is cheap and trains in seconds on a CPU. We argue small linear models are strong baselines."),
+        ("Baseline Study of Small Models", "A replication study of linear models on the digits dataset. We find SGD logistic regression reaches only 88% accuracy on digits under the same settings. Results vary strongly with the random seed.")]
+@app.post("/api/workspaces/{ws}/demo")
+def demo(ws: str):
+    def go():
+        for t, x in DEMO: agents.ingest_pipeline(ws, db.main_branch(ws), t, x)
+    bg(go); return {"ok": True}
+
+app.mount("/", StaticFiles(directory=os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "frontend"), html=True), name="ui")

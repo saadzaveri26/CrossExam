@@ -1,0 +1,52 @@
+import sqlite3, json, os, threading, time, uuid
+DB = os.environ.get("CROSSEXAM_DB", "crossexam.db")
+_lock = threading.RLock()
+_c = sqlite3.connect(DB, check_same_thread=False)
+_c.row_factory = sqlite3.Row
+_c.executescript("""
+CREATE TABLE IF NOT EXISTS workspaces(id TEXT PRIMARY KEY,name TEXT,created REAL);
+CREATE TABLE IF NOT EXISTS branches(id TEXT PRIMARY KEY,workspace_id TEXT,name TEXT,parent_id TEXT,config TEXT DEFAULT '{}',created REAL);
+CREATE TABLE IF NOT EXISTS nodes(id TEXT PRIMARY KEY,workspace_id TEXT,branch_id TEXT,type TEXT,title TEXT,link TEXT,preview TEXT,metadata TEXT DEFAULT '{}',tags TEXT DEFAULT '',created REAL);
+CREATE TABLE IF NOT EXISTS edges(id TEXT PRIMARY KEY,workspace_id TEXT,branch_id TEXT,source TEXT,target TEXT,relation TEXT,reason TEXT,confidence REAL,status TEXT DEFAULT 'accepted',created REAL);
+CREATE TABLE IF NOT EXISTS runs(id TEXT PRIMARY KEY,workspace_id TEXT,branch_id TEXT,claim_id TEXT,experiment_id TEXT,config TEXT,env TEXT,status TEXT,metrics TEXT,log TEXT,secs REAL,created REAL);
+CREATE TABLE IF NOT EXISTS scars(id TEXT PRIMARY KEY,workspace_id TEXT,run_id TEXT,node_id TEXT,root_cause TEXT,fix TEXT,time_lost REAL,created REAL);
+CREATE TABLE IF NOT EXISTS agent_scores(id INTEGER PRIMARY KEY AUTOINCREMENT,agent TEXT,task_type TEXT,reward REAL,cost REAL,created REAL);
+CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY AUTOINCREMENT,workspace_id TEXT,branch_id TEXT,agent TEXT,action TEXT,status TEXT,detail TEXT,approval_id TEXT,ts REAL);
+""")
+
+def uid(p=""): return p + uuid.uuid4().hex[:8]
+def run(sql, a=()):
+    with _lock:
+        cur = _c.execute(sql, a); _c.commit(); return cur
+def rows(sql, a=()):
+    with _lock: return [dict(r) for r in _c.execute(sql, a).fetchall()]
+def one(sql, a=()):
+    r = rows(sql, a); return r[0] if r else None
+
+def main_branch(ws): return f"{ws}-main"
+def create_workspace(name):
+    ws = uid("ws_"); run("INSERT INTO workspaces VALUES(?,?,?)", (ws, name, time.time()))
+    run("INSERT INTO branches VALUES(?,?,?,?,?,?)", (main_branch(ws), ws, "main", None, "{}", time.time()))
+    return ws
+
+def add_node(ws, br, type, title, link="", preview="", meta=None, tags=""):
+    nid = uid("n_")
+    run("INSERT INTO nodes VALUES(?,?,?,?,?,?,?,?,?,?)", (nid, ws, br, type, title, link, preview, json.dumps(meta or {}), tags, time.time()))
+    return nid
+def get_node(nid):
+    n = one("SELECT * FROM nodes WHERE id=?", (nid,))
+    if n: n["metadata"] = json.loads(n["metadata"] or "{}")
+    return n
+def set_meta(nid, **kw):
+    n = get_node(nid); n["metadata"].update(kw)
+    run("UPDATE nodes SET metadata=? WHERE id=?", (json.dumps(n["metadata"]), nid))
+def add_edge(ws, br, s, t, rel, reason="", conf=1.0, status="accepted"):
+    eid = uid("e_")
+    run("INSERT INTO edges VALUES(?,?,?,?,?,?,?,?,?,?)", (eid, ws, br, s, t, rel, reason, conf, status, time.time()))
+    return eid
+def edge_exists(br, a, b):
+    return bool(one("SELECT 1 x FROM edges WHERE branch_id=? AND ((source=? AND target=?) OR (source=? AND target=?))", (br, a, b, b, a)))
+def log_event(ws, br, agent, action, status="done", detail="", approval_id=None):
+    cur = run("INSERT INTO events(workspace_id,branch_id,agent,action,status,detail,approval_id,ts) VALUES(?,?,?,?,?,?,?,?)",
+              (ws, br, agent, action, status, detail, approval_id, time.time()))
+    return one("SELECT * FROM events WHERE id=?", (cur.lastrowid,))

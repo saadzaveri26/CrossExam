@@ -9,3 +9,4 @@ Next task: create folder skeleton and run `scripts/check_versions.ps1`.
 | Date | Phase | What changed | Next | Known issues |
 |---|---|---|---|---|
 | 2026-11-29 | 0 | Skills, workflow, tech_stack.md created | Run setup_infra steps | none |
+| 2026-11-30 | 0 | backend and basic frontend created | Improve Backend and Add React Flow | There are still significant differences from the proposal: the current UI is a single HTML/JavaScript page with an SVG graph rather than a React Flow canvas; search uses TF-IDF rather than MiniLM embeddings; and features such as compute budgets, agent redirection, and branch merge/discard are not covered by these changes. |
