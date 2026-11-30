@@ -16,6 +16,7 @@ CrossExam/
   app_build/          ALL application code
     backend/          FastAPI, agents, services, SQLite
     frontend/         React + Vite + React Flow
+    frontend_legacy/  Vanilla HTML/SVG prototype UI
     README.md
   docs/               proposal, comparison table, slide text, diagrams
   production_artifacts/  fixtures, cached LLM responses, audit reports, demo video notes

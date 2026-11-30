@@ -1,6 +1,6 @@
 # CrossExam (prototype)
 Run:
-    cd backend && python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
+    cd app_build/backend && python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
     pip install -r requirements.txt
     fastapi run main.py          # or: uvicorn main:app --reload
 Open http://127.0.0.1:8000  ->  New workspace -> "Load demo" -> select a claim -> "Replicate".

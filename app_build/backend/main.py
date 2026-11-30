@@ -198,4 +198,4 @@ def demo(ws: str):
         for t, x in DEMO: agents.ingest_pipeline(ws, db.main_branch(ws), t, x)
     bg(go); return {"ok": True}
 
-app.mount("/", StaticFiles(directory=os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "frontend"), html=True), name="ui")
+app.mount("/", StaticFiles(directory=os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "frontend_legacy"), html=True), name="ui")
