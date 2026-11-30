@@ -8,6 +8,7 @@ Next task: create folder skeleton and run `scripts/check_versions.ps1`.
 ## Log
 | Date | Phase | What changed | Next | Known issues |
 |---|---|---|---|---|
+| 2026-11-30 | 3-6 | Updated `app_build/frontend_legacy/index.html`: Why panel, dual meters, simulated tags, edge icons/labels, Topic view + position persistence, Diff merge/keep/discard + reported column, approval command + Redirect, Budget tab, loading/empty/error states, reconnecting badge, Esc close | Scaffold React + Vite + React Flow in `app_build/frontend/` | `app_build/backend/.venv` is untracked (`.gitignore` not yet created) |
 | 2026-11-30 | 3-6 | Added `/api/nodes/{id}/why`, `evidence_strength`, `reported_value` + diff fields, branch merge/discard, approval redirect, `/api/agents/budget`, `/api/events`, node position/note persistence, and `tests/test_api_endpoints.py` (12/12 pytest passing) | Scaffold React + Vite + React Flow in `app_build/frontend/` | `app_build/backend/.venv` is untracked (`.gitignore` not yet created) |
 | 2026-11-30 | 0 | Moved `backend/` to `app_build/backend/` and `frontend/` to `app_build/frontend_legacy/` via `git mv`; updated static mount, `README.md`, and `.agents/agents.md` | Scaffold React + Vite + React Flow in `app_build/frontend/` | `app_build/backend/.venv` is untracked (`.gitignore` not yet created) |
 | 2026-11-29 | 0 | Skills, workflow, tech_stack.md created | Run setup_infra steps | none |
