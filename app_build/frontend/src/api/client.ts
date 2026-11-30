@@ -84,10 +84,50 @@ export const api = {
     request<GraphResponse>(
       `/workspaces/${workspaceId}/graph${branchId ? `?branch=${encodeURIComponent(branchId)}` : ''}`,
     ),
+  addPaper: (
+    workspaceId: string,
+    payload: { title: string; text: string; url: string; branch?: string | null },
+  ) =>
+    request<{ ok: boolean }>(`/workspaces/${workspaceId}/papers`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  uploadPdf: (workspaceId: string, file: File, branch?: string | null) => {
+    const form = new FormData();
+    form.append('file', file);
+    if (branch) form.append('branch', branch);
+    return request<{ ok: boolean }>(`/workspaces/${workspaceId}/upload`, {
+      method: 'POST',
+      body: form,
+    });
+  },
+  loadDemo: (workspaceId: string) =>
+    request<{ ok: boolean }>(`/workspaces/${workspaceId}/demo`, { method: 'POST' }),
+  addNode: (
+    workspaceId: string,
+    payload: {
+      type: string;
+      title: string;
+      preview: string;
+      link?: string;
+      tags?: string;
+      note?: string;
+      branch?: string | null;
+    },
+  ) =>
+    request<{ id: string }>(`/workspaces/${workspaceId}/nodes`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
   updateNodePosition: (nodeId: string, x: number, y: number) =>
     request<{ ok: boolean }>(`/nodes/${nodeId}/position`, {
       method: 'PATCH',
       body: JSON.stringify({ x, y }),
+    }),
+  patchEdge: (edgeId: string, payload: { status?: string; relation?: string }) =>
+    request<{ ok: boolean }>(`/edges/${edgeId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
     }),
   getEvents: (workspaceId: string, branchId?: string | null) =>
     request<AgentEvent[]>(

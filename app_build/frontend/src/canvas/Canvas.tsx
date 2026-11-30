@@ -1,0 +1,118 @@
+import { useEffect } from 'react';
+import {
+  Background,
+  Controls,
+  MiniMap,
+  ReactFlow,
+  useEdgesState,
+  useNodesState,
+  type OnNodeDrag,
+} from '@xyflow/react';
+import type { ApiNode } from '../api/client';
+import { useWorkspace } from '../store/useWorkspace';
+import { edgeTypes } from './edgeTypes';
+import type { CrossExamEdge } from './edges/EvidenceEdge';
+import { nodeTypes } from './nodeTypes';
+import type { CrossExamNode } from './nodes/CustomNodes';
+
+const TYPE_COL_X: Record<string, number> = {
+  paper: 40,
+  dataset: 40,
+  code: 40,
+  note: 40,
+  claim: 340,
+  experiment: 640,
+  scar: 940,
+  success: 940,
+};
+
+function computeFlowNodes(apiNodes: ApiNode[]): CrossExamNode[] {
+  const counts: Record<number, number> = {};
+  return apiNodes.map((n) => {
+    const colX = TYPE_COL_X[n.type] ?? 40;
+    const row = counts[colX] ?? 0;
+    counts[colX] = row + 1;
+    return {
+      id: n.id,
+      type: n.type in nodeTypes ? n.type : 'note',
+      position: {
+        x: n.x ?? colX,
+        y: n.y ?? 40 + row * 145,
+      },
+      data: { node: n },
+    };
+  });
+}
+
+export function Canvas() {
+  const apiNodes = useWorkspace((s) => s.nodes);
+  const apiEdges = useWorkspace((s) => s.edges);
+  const loading = useWorkspace((s) => s.loading);
+  const saveNodePosition = useWorkspace((s) => s.saveNodePosition);
+  const selectNode = useWorkspace((s) => s.selectNode);
+  const selectEdge = useWorkspace((s) => s.selectEdge);
+
+  const [nodes, setNodes, onNodesChange] = useNodesState<CrossExamNode>([]);
+  const [edges, setEdges, onEdgesChange] = useEdgesState<CrossExamEdge>([]);
+
+  useEffect(() => {
+    setNodes(computeFlowNodes(apiNodes));
+  }, [apiNodes, setNodes]);
+
+  useEffect(() => {
+    setEdges(
+      apiEdges
+        .filter((e) => e.status !== 'rejected')
+        .map((e) => ({
+          id: e.id,
+          source: e.source,
+          target: e.target,
+          type: e.relation in edgeTypes ? e.relation : 'related',
+          data: { edge: e },
+        })),
+    );
+  }, [apiEdges, setEdges]);
+
+  const handleNodeDragStop: OnNodeDrag<CrossExamNode> = (_event, node) => {
+    saveNodePosition(node.id, node.position.x, node.position.y);
+  };
+
+  return (
+    <div className="relative h-full w-full">
+      <ReactFlow<CrossExamNode, CrossExamEdge>
+        nodes={nodes}
+        edges={edges}
+        nodeTypes={nodeTypes}
+        edgeTypes={edgeTypes}
+        onNodesChange={onNodesChange}
+        onEdgesChange={onEdgesChange}
+        onNodeDragStop={handleNodeDragStop}
+        onNodeClick={(_e, node) => selectNode(node.id)}
+        onEdgeClick={(_e, edge) => selectEdge(edge.id)}
+        onlyRenderVisibleElements
+        colorMode="dark"
+        fitView
+      >
+        <Background />
+        <MiniMap
+          pannable
+          zoomable
+          nodeColor="#2a323d"
+          maskColor="rgba(15, 20, 25, 0.7)"
+        />
+        <Controls />
+      </ReactFlow>
+
+      {!loading && nodes.length === 0 && (
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+          <div className="pointer-events-auto rounded-xl border border-[#2a323d] bg-[#171d25]/95 px-6 py-5 text-center shadow-lg">
+            <p className="text-base font-medium">Empty research canvas</p>
+            <p className="mt-1 text-sm text-[#8b93a0]">
+              Add a paper, upload a PDF, create a node, or click Load demo papers on the left.
+            </p>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

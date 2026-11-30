@@ -1,31 +1,21 @@
-import { useEffect, useMemo } from 'react';
-import {
-  Background,
-  Controls,
-  MiniMap,
-  ReactFlow,
-  ReactFlowProvider,
-  type Edge,
-  type Node,
-} from '@xyflow/react';
-import { GitBranch, Layers, Plus, RefreshCw } from 'lucide-react';
+import { useEffect } from 'react';
+import { ReactFlowProvider } from '@xyflow/react';
+import { GitBranch, Layers, Plus, RefreshCw, X } from 'lucide-react';
 import { createWsClient } from './api/ws';
+import { Canvas } from './canvas/Canvas';
+import { Sidebar } from './panels/Sidebar';
 import { useWorkspace } from './store/useWorkspace';
 
-const nodeTypes = {};
-const edgeTypes = {};
-
-function CanvasShell() {
+function WorkspaceShell() {
   const {
     workspaces,
     activeWorkspaceId,
     branches,
     activeBranchId,
-    nodes: apiNodes,
-    edges: apiEdges,
     wsStatus,
     loading,
     error,
+    notice,
     init,
     selectWorkspace,
     createWorkspace,
@@ -33,6 +23,7 @@ function CanvasShell() {
     refreshGraph,
     setWsStatus,
     pushEvent,
+    clearNotice,
   } = useWorkspace();
 
   useEffect(() => {
@@ -49,29 +40,6 @@ function CanvasShell() {
     });
     return disconnect;
   }, [pushEvent, refreshGraph, setWsStatus]);
-
-  const flowNodes: Node[] = useMemo(
-    () =>
-      apiNodes.map((n, idx) => ({
-        id: n.id,
-        position: { x: n.x ?? 80 + (idx % 4) * 240, y: n.y ?? 80 + Math.floor(idx / 4) * 120 },
-        data: { label: `[${n.type}] ${n.title}` },
-      })),
-    [apiNodes],
-  );
-
-  const flowEdges: Edge[] = useMemo(
-    () =>
-      apiEdges
-        .filter((e) => e.status !== 'rejected')
-        .map((e) => ({
-          id: e.id,
-          source: e.source,
-          target: e.target,
-          label: e.relation,
-        })),
-    [apiEdges],
-  );
 
   const handleNewWorkspace = () => {
     const name = window.prompt('Workspace name', 'My research');
@@ -172,31 +140,21 @@ function CanvasShell() {
         </div>
       )}
 
-      <main className="relative min-h-0 flex-1">
-        <ReactFlow
-          nodes={flowNodes}
-          edges={flowEdges}
-          nodeTypes={nodeTypes}
-          edgeTypes={edgeTypes}
-          colorMode="dark"
-          fitView
-        >
-          <Background />
-          <MiniMap />
-          <Controls />
-        </ReactFlow>
+      {notice && (
+        <div className="flex items-center justify-between border-b border-[#5fbf8a] bg-[#13261d] px-4 py-1.5 text-xs text-[#e7e2d6]">
+          <span>{notice}</span>
+          <button type="button" onClick={clearNotice} aria-label="Dismiss notice">
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
 
-        {!loading && flowNodes.length === 0 && (
-          <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-            <div className="pointer-events-auto rounded-xl border border-[#2a323d] bg-[#171d25]/95 px-6 py-5 text-center shadow-lg">
-              <p className="text-base font-medium">Empty research canvas</p>
-              <p className="mt-1 text-sm text-[#8b93a0]">
-                Select or create a workspace to start mapping papers, claims, and experiments.
-              </p>
-            </div>
-          </div>
-        )}
-      </main>
+      <div className="flex min-h-0 flex-1">
+        <Sidebar />
+        <main className="min-w-0 flex-1">
+          <Canvas />
+        </main>
+      </div>
     </div>
   );
 }
@@ -204,7 +162,7 @@ function CanvasShell() {
 export default function App() {
   return (
     <ReactFlowProvider>
-      <CanvasShell />
+      <WorkspaceShell />
     </ReactFlowProvider>
   );
 }

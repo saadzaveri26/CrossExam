@@ -9,6 +9,8 @@ import {
 } from '../api/client';
 import type { WsStatus } from '../api/ws';
 
+const positionTimers = new Map<string, number>();
+
 interface WorkspaceState {
   workspaces: Workspace[];
   activeWorkspaceId: string | null;
@@ -17,17 +19,36 @@ interface WorkspaceState {
   nodes: ApiNode[];
   edges: ApiEdge[];
   events: AgentEvent[];
+  selectedNodeId: string | null;
+  selectedEdgeId: string | null;
   wsStatus: WsStatus;
   loading: boolean;
   error: string | null;
+  notice: string | null;
 
   init: () => Promise<void>;
   selectWorkspace: (workspaceId: string) => Promise<void>;
   createWorkspace: (name: string) => Promise<void>;
   selectBranch: (branchId: string) => Promise<void>;
   refreshGraph: () => Promise<void>;
+  selectNode: (nodeId: string | null) => void;
+  selectEdge: (edgeId: string | null) => void;
+  addPaper: (payload: { title: string; text: string; url: string }) => Promise<void>;
+  uploadPdf: (file: File) => Promise<void>;
+  loadDemo: () => Promise<void>;
+  addNode: (payload: {
+    type: string;
+    title: string;
+    preview: string;
+    link?: string;
+    tags?: string;
+    note?: string;
+  }) => Promise<void>;
+  saveNodePosition: (nodeId: string, x: number, y: number) => void;
+  patchEdge: (edgeId: string, payload: { status?: string; relation?: string }) => Promise<void>;
   setWsStatus: (status: WsStatus) => void;
   pushEvent: (event: AgentEvent) => void;
+  clearNotice: () => void;
 }
 
 export const useWorkspace = create<WorkspaceState>((set, get) => ({
@@ -38,16 +59,27 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
   nodes: [],
   edges: [],
   events: [],
+  selectedNodeId: null,
+  selectedEdgeId: null,
   wsStatus: 'connecting',
   loading: false,
   error: null,
+  notice: null,
 
   init: async () => {
     set({ loading: true, error: null });
     try {
       const workspaces = await api.listWorkspaces();
       if (!workspaces.length) {
-        set({ workspaces: [], activeWorkspaceId: null, branches: [], activeBranchId: null, nodes: [], edges: [], loading: false });
+        set({
+          workspaces: [],
+          activeWorkspaceId: null,
+          branches: [],
+          activeBranchId: null,
+          nodes: [],
+          edges: [],
+          loading: false,
+        });
         return;
       }
       const activeWorkspaceId = get().activeWorkspaceId ?? workspaces[0].id;
@@ -59,7 +91,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
   },
 
   selectWorkspace: async (workspaceId) => {
-    set({ activeWorkspaceId: workspaceId, activeBranchId: null, error: null });
+    set({ activeWorkspaceId: workspaceId, activeBranchId: null, selectedNodeId: null, selectedEdgeId: null, error: null });
     await get().refreshGraph();
   },
 
@@ -68,7 +100,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
     try {
       const { id } = await api.createWorkspace(name);
       const workspaces = await api.listWorkspaces();
-      set({ workspaces, activeWorkspaceId: id, activeBranchId: null });
+      set({ workspaces, activeWorkspaceId: id, activeBranchId: null, selectedNodeId: null, selectedEdgeId: null });
       await get().refreshGraph();
     } catch (err) {
       set({ loading: false, error: err instanceof Error ? err.message : 'Failed to create workspace' });
@@ -76,7 +108,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
   },
 
   selectBranch: async (branchId) => {
-    set({ activeBranchId: branchId, error: null });
+    set({ activeBranchId: branchId, selectedNodeId: null, selectedEdgeId: null, error: null });
     await get().refreshGraph();
   },
 
@@ -98,6 +130,83 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
     }
   },
 
+  selectNode: (selectedNodeId) => set({ selectedNodeId, selectedEdgeId: null }),
+  selectEdge: (selectedEdgeId) => set({ selectedEdgeId, selectedNodeId: null }),
+
+  addPaper: async (payload) => {
+    const { activeWorkspaceId, activeBranchId } = get();
+    if (!activeWorkspaceId) return;
+    set({ error: null });
+    try {
+      await api.addPaper(activeWorkspaceId, { ...payload, branch: activeBranchId });
+      set({ notice: 'Paper queued for agent ingestion.' });
+    } catch (err) {
+      set({ error: err instanceof Error ? err.message : 'Failed to add paper' });
+    }
+  },
+
+  uploadPdf: async (file) => {
+    const { activeWorkspaceId, activeBranchId } = get();
+    if (!activeWorkspaceId) return;
+    set({ error: null });
+    try {
+      await api.uploadPdf(activeWorkspaceId, file, activeBranchId);
+      set({ notice: `Uploaded ${file.name} for ingestion.` });
+    } catch (err) {
+      set({ error: err instanceof Error ? err.message : 'PDF upload failed' });
+    }
+  },
+
+  loadDemo: async () => {
+    const { activeWorkspaceId } = get();
+    if (!activeWorkspaceId) return;
+    set({ error: null });
+    try {
+      await api.loadDemo(activeWorkspaceId);
+      set({ notice: 'Demo papers queued.' });
+    } catch (err) {
+      set({ error: err instanceof Error ? err.message : 'Failed to load demo papers' });
+    }
+  },
+
+  addNode: async (payload) => {
+    const { activeWorkspaceId, activeBranchId } = get();
+    if (!activeWorkspaceId) return;
+    set({ error: null });
+    try {
+      await api.addNode(activeWorkspaceId, { ...payload, branch: activeBranchId });
+      await get().refreshGraph();
+      set({ notice: `Added ${payload.type} node.` });
+    } catch (err) {
+      set({ error: err instanceof Error ? err.message : 'Failed to add node' });
+    }
+  },
+
+  saveNodePosition: (nodeId, x, y) => {
+    const existing = positionTimers.get(nodeId);
+    if (existing !== undefined) window.clearTimeout(existing);
+    const rx = Math.round(x);
+    const ry = Math.round(y);
+    set((state) => ({
+      nodes: state.nodes.map((n) => (n.id === nodeId ? { ...n, x: rx, y: ry } : n)),
+    }));
+    const timer = window.setTimeout(() => {
+      positionTimers.delete(nodeId);
+      void api.updateNodePosition(nodeId, rx, ry).catch(() => {});
+    }, 300);
+    positionTimers.set(nodeId, timer);
+  },
+
+  patchEdge: async (edgeId, payload) => {
+    set({ error: null });
+    try {
+      await api.patchEdge(edgeId, payload);
+      await get().refreshGraph();
+    } catch (err) {
+      set({ error: err instanceof Error ? err.message : 'Failed to update edge' });
+    }
+  },
+
   setWsStatus: (wsStatus) => set({ wsStatus }),
 
   pushEvent: (event) => {
@@ -105,4 +214,6 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
     if (event.workspace_id !== activeWorkspaceId) return;
     set((state) => ({ events: [...state.events, event].slice(-200) }));
   },
+
+  clearNotice: () => set({ notice: null }),
 }));
