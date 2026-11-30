@@ -45,10 +45,11 @@ function computeFlowNodes(apiNodes: ApiNode[]): CrossExamNode[] {
   });
 }
 
-export function Canvas() {
+export function Canvas({ filterNodeIds }: { filterNodeIds?: Set<string> } = {}) {
   const apiNodes = useWorkspace((s) => s.nodes);
   const apiEdges = useWorkspace((s) => s.edges);
   const timelineCutoff = useWorkspace((s) => s.timelineCutoff);
+  const theme = useWorkspace((s) => s.theme);
   const loading = useWorkspace((s) => s.loading);
   const saveNodePosition = useWorkspace((s) => s.saveNodePosition);
   const selectNode = useWorkspace((s) => s.selectNode);
@@ -61,16 +62,23 @@ export function Canvas() {
   const [edges, setEdges, onEdgesChange] = useEdgesState<CrossExamEdge>([]);
 
   useEffect(() => {
-    const visible =
-      timelineCutoff === null ? apiNodes : apiNodes.filter((n) => n.created <= timelineCutoff);
+    const visible = apiNodes.filter(
+      (n) =>
+        (timelineCutoff === null || n.created <= timelineCutoff) &&
+        (!filterNodeIds || filterNodeIds.has(n.id)),
+    );
     setNodes(computeFlowNodes(visible));
-  }, [apiNodes, setNodes, timelineCutoff]);
+  }, [apiNodes, filterNodeIds, setNodes, timelineCutoff]);
 
   useEffect(() => {
     const visibleIds = new Set(
-      (timelineCutoff === null ? apiNodes : apiNodes.filter((n) => n.created <= timelineCutoff)).map(
-        (n) => n.id,
-      ),
+      apiNodes
+        .filter(
+          (n) =>
+            (timelineCutoff === null || n.created <= timelineCutoff) &&
+            (!filterNodeIds || filterNodeIds.has(n.id)),
+        )
+        .map((n) => n.id),
     );
     setEdges(
       apiEdges
@@ -83,7 +91,7 @@ export function Canvas() {
           data: { edge: e },
         })),
     );
-  }, [apiEdges, apiNodes, setEdges, timelineCutoff]);
+  }, [apiEdges, apiNodes, filterNodeIds, setEdges, timelineCutoff]);
 
   useEffect(() => {
     if (!focusNodeId) return;
@@ -111,7 +119,7 @@ export function Canvas() {
         onNodeClick={(_e, node) => selectNode(node.id)}
         onEdgeClick={(_e, edge) => selectEdge(edge.id)}
         onlyRenderVisibleElements
-        colorMode="dark"
+        colorMode={theme}
         fitView
       >
         <Background />

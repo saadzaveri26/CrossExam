@@ -12,6 +12,8 @@ import type { WsStatus } from '../api/ws';
 const positionTimers = new Map<string, number>();
 
 export type RightTab = 'why' | 'feed' | 'budget' | 'leaderboard';
+export type ViewMode = 'graph' | 'topic' | 'list';
+export type ThemeMode = 'dark' | 'light';
 
 interface WorkspaceState {
   workspaces: Workspace[];
@@ -25,6 +27,8 @@ interface WorkspaceState {
   selectedEdgeId: string | null;
   focusNodeId: string | null;
   rightTab: RightTab;
+  viewMode: ViewMode;
+  theme: ThemeMode;
   diffOpen: boolean;
   paused: boolean;
   timelineCutoff: number | null;
@@ -52,6 +56,8 @@ interface WorkspaceState {
   focusNode: (nodeId: string | null) => void;
   clearFocus: () => void;
   setRightTab: (tab: RightTab) => void;
+  setViewMode: (mode: ViewMode) => void;
+  toggleTheme: () => void;
   setDiffOpen: (open: boolean) => void;
   setTimelineCutoff: (ts: number | null) => void;
   addPaper: (payload: { title: string; text: string; url: string }) => Promise<void>;
@@ -84,6 +90,8 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
   selectedEdgeId: null,
   focusNodeId: null,
   rightTab: 'feed',
+  viewMode: 'graph',
+  theme: 'dark',
   diffOpen: false,
   paused: false,
   timelineCutoff: null,
@@ -284,6 +292,8 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
   focusNode: (focusNodeId) => set({ focusNodeId, selectedNodeId: focusNodeId, selectedEdgeId: null, rightTab: 'why' }),
   clearFocus: () => set({ focusNodeId: null }),
   setRightTab: (rightTab) => set({ rightTab }),
+  setViewMode: (viewMode) => set({ viewMode }),
+  toggleTheme: () => set((state) => ({ theme: state.theme === 'dark' ? 'light' : 'dark' })),
   setDiffOpen: (diffOpen) => set({ diffOpen }),
   setTimelineCutoff: (timelineCutoff) => set({ timelineCutoff }),
 

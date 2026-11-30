@@ -236,4 +236,7 @@ def demo(ws: str):
         for t, x in DEMO: agents.ingest_pipeline(ws, db.main_branch(ws), t, x)
     bg(go); return {"ok": True}
 
-app.mount("/", StaticFiles(directory=os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "frontend_legacy"), html=True), name="ui")
+_BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+app.mount("/legacy", StaticFiles(directory=os.path.join(_BASE_DIR, "..", "frontend_legacy"), html=True), name="legacy_ui")
+_DIST_DIR = os.path.join(_BASE_DIR, "..", "frontend", "dist")
+app.mount("/", StaticFiles(directory=_DIST_DIR if os.path.isdir(_DIST_DIR) else os.path.join(_BASE_DIR, "..", "frontend_legacy"), html=True), name="ui")

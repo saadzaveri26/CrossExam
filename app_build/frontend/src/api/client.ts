@@ -132,6 +132,12 @@ export interface DiffItem {
   explanation: string;
 }
 
+export interface SearchHit {
+  id: string;
+  title: string;
+  score: number;
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const isForm = init?.body instanceof FormData;
   const headers: Record<string, string> = isForm ? {} : { 'Content-Type': 'application/json' };
@@ -240,4 +246,8 @@ export const api = {
     request<{ ok: boolean; branch_id: string; status: string }>(`/branches/${branchId}/discard`, {
       method: 'POST',
     }),
+  searchNodes: (workspaceId: string, q: string, branchId?: string | null) =>
+    request<SearchHit[]>(
+      `/workspaces/${workspaceId}/search?q=${encodeURIComponent(q)}${branchId ? `&branch=${encodeURIComponent(branchId)}` : ''}`,
+    ),
 };
