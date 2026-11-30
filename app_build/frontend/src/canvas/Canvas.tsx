@@ -56,7 +56,9 @@ export function Canvas({ filterNodeIds }: { filterNodeIds?: Set<string> } = {}) 
   const selectEdge = useWorkspace((s) => s.selectEdge);
   const focusNodeId = useWorkspace((s) => s.focusNodeId);
   const clearFocus = useWorkspace((s) => s.clearFocus);
-  const { setCenter } = useReactFlow();
+  const activeWorkspaceId = useWorkspace((s) => s.activeWorkspaceId);
+  const activeBranchId = useWorkspace((s) => s.activeBranchId);
+  const { setCenter, fitView } = useReactFlow();
 
   const [nodes, setNodes, onNodesChange] = useNodesState<CrossExamNode>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<CrossExamEdge>([]);
@@ -68,7 +70,13 @@ export function Canvas({ filterNodeIds }: { filterNodeIds?: Set<string> } = {}) 
         (!filterNodeIds || filterNodeIds.has(n.id)),
     );
     setNodes(computeFlowNodes(visible));
-  }, [apiNodes, filterNodeIds, setNodes, timelineCutoff]);
+    if (visible.length > 0) {
+      const t = window.setTimeout(() => {
+        void fitView({ padding: 0.25, duration: 200 });
+      }, 50);
+      return () => window.clearTimeout(t);
+    }
+  }, [activeBranchId, activeWorkspaceId, apiNodes, filterNodeIds, fitView, setNodes, timelineCutoff]);
 
   useEffect(() => {
     const visibleIds = new Set(
@@ -118,7 +126,6 @@ export function Canvas({ filterNodeIds }: { filterNodeIds?: Set<string> } = {}) 
         onNodeDragStop={handleNodeDragStop}
         onNodeClick={(_e, node) => selectNode(node.id)}
         onEdgeClick={(_e, edge) => selectEdge(edge.id)}
-        onlyRenderVisibleElements
         colorMode={theme}
         fitView
       >
