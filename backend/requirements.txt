@@ -1,0 +1,5 @@
+fastapi[standard]>=0.163.0,<0.164
+scikit-learn
+numpy
+pymupdf
+python-telegram-bot>=21   # optional, only for telegram_bot.py

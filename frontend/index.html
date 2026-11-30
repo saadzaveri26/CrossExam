@@ -1,0 +1,124 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CrossExam</title>
+<style>
+:root{--bg:#0f1419;--panel:#171d25;--line:#2a323d;--tx:#e7e2d6;--mut:#8b93a0;--amber:#e8a33d;--green:#5fbf8a;--red:#e5645c;--blue:#6aa7e8;--vio:#b392e8}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.4 system-ui,Segoe UI,sans-serif;height:100vh;display:grid;grid-template-rows:48px 1fr}
+header{display:flex;gap:10px;align-items:center;padding:0 14px;border-bottom:1px solid var(--line);background:var(--panel)}
+.brand{font:700 18px Georgia,serif;letter-spacing:.5px}.brand i{color:var(--amber)}
+main{display:grid;grid-template-columns:250px 1fr 340px;min-height:0}
+aside,section{min-height:0;overflow:auto}aside{padding:12px;background:var(--panel)}
+.left{border-right:1px solid var(--line)}.right{border-left:1px solid var(--line)}
+h4{margin:14px 0 6px;font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:var(--amber)}
+input,textarea,select,button{font:inherit;color:var(--tx);background:#0f1419;border:1px solid var(--line);border-radius:6px;padding:6px 8px;width:100%;margin-bottom:6px}
+button{cursor:pointer;background:#222b36}button:hover{border-color:var(--amber)}button.pri{background:var(--amber);color:#111;border-color:var(--amber);font-weight:600}
+header input,header select,header button{width:auto;margin:0}header input{width:200px}
+.tabs{display:flex;gap:4px;padding:8px 10px;border-bottom:1px solid var(--line)}.tabs button{width:auto;margin:0}.tabs .on{border-color:var(--amber);color:var(--amber)}
+#center{display:grid;grid-template-rows:auto 1fr auto;min-height:0}#view{overflow:auto;position:relative}
+svg{width:100%;height:100%;min-height:520px;display:block}.node rect{fill:#1d2530;stroke:var(--line);stroke-width:1.5}.node text{fill:var(--tx);font-size:12px;pointer-events:none}
+.node.sel rect{stroke:#fff}.node.hit rect{stroke:var(--amber);stroke-width:3}.node .t{fill:var(--mut);font-size:10px;text-transform:uppercase}
+.card{background:#0f1419;border:1px solid var(--line);border-radius:8px;padding:8px;margin-bottom:8px;font-size:13px}
+.feed{font:12px ui-monospace,Consolas,monospace}.ev{padding:5px 0;border-bottom:1px dashed var(--line)}.ev b{color:var(--amber)}.ev.pending{background:#2a2412}
+.tag{display:inline-block;padding:1px 6px;border-radius:10px;border:1px solid var(--line);font-size:11px;color:var(--mut)}
+table{width:100%;border-collapse:collapse}td,th{padding:6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}th{color:var(--mut);font-size:11px;text-transform:uppercase}
+.bar{height:6px;background:#0f1419;border-radius:3px;overflow:hidden}.bar div{height:100%}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:12px}.time{display:flex;gap:10px;align-items:center;padding:8px 12px;border-top:1px solid var(--line)}.time input{margin:0}.time button{width:auto;margin:0}
+#toast{position:fixed;right:16px;bottom:16px;z-index:5;max-width:min(420px,calc(100vw - 32px));padding:10px 14px;border:1px solid var(--red);border-radius:8px;background:var(--panel);color:var(--tx);box-shadow:0 6px 24px #0008}
+</style></head><body>
+<header><span class="brand">Cross<i>Exam</i></span>
+<select id="wsSel"></select><button onclick="newWs()">+ Workspace</button><select id="brSel"></select>
+<input id="q" placeholder="Search nodes..." oninput="search(this.value)"><span style="flex:1"></span>
+<span id="stat" class="tag"></span><button id="pauseBtn" onclick="togglePause()">Pause agents</button></header>
+<main>
+<aside class="left">
+ <h4>Collect</h4>
+ <input id="pt" placeholder="Paper title"><textarea id="px" rows="4" placeholder="Paste abstract / text"></textarea>
+ <input id="pu" placeholder="or arXiv URL"><button class="pri" onclick="addPaper()">Add paper</button>
+ <input type="file" id="pf" accept=".pdf" onchange="upload()">
+ <button onclick="api('/workspaces/'+ws+'/demo',{method:'POST'})">Load demo papers</button>
+ <h4>Add note / dataset / code</h4>
+ <select id="nt"><option>note</option><option>dataset</option><option>code</option></select>
+ <input id="nn" placeholder="Title"><textarea id="nb" rows="3" placeholder="Content"></textarea><button onclick="addNode()">Add node</button>
+ <h4>Experiment</h4>
+ <button onclick="replicate()">Replicate selected claim</button>
+ <input id="lr" placeholder="What-if: learning rate (e.g. 0.1)"><button onclick="fork()">Fork branch &amp; re-run</button>
+ <h4>Share</h4><button onclick="window.open('/api/workspaces/'+ws+'/export.md?branch='+br)">Export literature map (.md)</button>
+</aside>
+<section id="center">
+ <div class="tabs"><button data-v="graph" class="on">Graph</button><button data-v="list">List</button><button data-v="diff">Diff</button><button data-v="board">Leaderboard</button></div>
+ <div id="view"></div>
+ <div class="time"><span class="tag">Timeline</span><input type="range" id="tl" min="0" max="1000" value="1000" oninput="draw()"><button onclick="replay()">Replay</button></div>
+</section>
+<aside class="right"><h4>Inspector</h4><div id="insp" class="card">Select a node or edge.</div><h4>Agent feed</h4><div id="feed" class="feed"></div></aside>
+</main>
+<div id="toast" role="status" aria-live="polite" hidden></div>
+<script>
+const COL={paper:'#6aa7e8',claim:'#e8a33d',experiment:'#b392e8',scar:'#e5645c',success:'#5fbf8a',note:'#8b93a0',dataset:'#4fc3c3',code:'#c3b24f'};
+const REL={supports:'#5fbf8a',contradicts:'#e5645c',related:'#555e6b','derived-from':'#6aa7e8','failed-because':'#e5645c'};
+const XC={paper:30,dataset:30,code:30,note:30,claim:290,experiment:550,scar:810,success:810};
+let ws,br,G={nodes:[],edges:[],branches:[]},pos={},sel=null,view='graph',hits=new Set(),timer;
+const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let toastTimer;
+function notify(message){const t=$('toast');t.textContent=message;t.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>{t.hidden=true},5000)}
+async function api(p,o={}){let r;const headers=o.body instanceof FormData?{}:{'Content-Type':'application/json'};
+ try{r=await fetch('/api'+p,{headers,...o})}
+ catch(e){notify('Could not reach the server. Check your connection and try again.');throw e}
+ let data={};try{data=await r.json()}catch{}
+ if(!r.ok){const message=typeof data.detail==='string'?data.detail:`Request failed (${r.status})`;notify(message);throw Error(message)}
+ return data}
+const post=(p,b)=>api(p,{method:'POST',body:JSON.stringify(b||{})});
+async function init(){const w=await api('/workspaces');$('wsSel').innerHTML=w.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('');
+ if(!w.length)return newWs();ws=w[0].id;$('wsSel').value=ws;await load();feedInit()}
+$('wsSel').onchange=e=>{ws=e.target.value;br=null;pos={};load();feedInit()};$('brSel').onchange=e=>{br=e.target.value;load()};
+async function newWs(){const n=prompt('Workspace name','My research');if(!n)return;const r=await post('/workspaces',{name:n});ws=r.id;br=null;await init()}
+async function load(){G=await api(`/workspaces/${ws}/graph`+(br?`?branch=${br}`:''));br=G.branch;
+ $('brSel').innerHTML=G.branches.map(b=>`<option value="${b.id}">branch: ${esc(b.name)}</option>`).join('');$('brSel').value=br;draw();status()}
+async function status(){const s=await api('/status');$('stat').textContent=`scars ${s.scars} · memory hits ${s.memory_hits} · pending ${s.pending}`;$('pauseBtn').textContent=s.paused?'Resume agents':'Pause agents';$('pauseBtn').dataset.p=s.paused}
+const togglePause=async()=>{await api($('pauseBtn').dataset.p==='true'?'/resume':'/pause',{method:'POST'});status()};
+function layout(){const c={};G.nodes.forEach(n=>{const k=XC[n.type]??30;c[k]=(c[k]||0);if(!pos[n.id])pos[n.id]={x:k,y:30+c[k]*74};c[k]++})}
+function visible(){const ts=G.nodes.map(n=>n.created);if(!ts.length)return G.nodes;const a=Math.min(...ts),b=Math.max(...ts),t=a+(b-a)*$('tl').value/1000+.001;return G.nodes.filter(n=>n.created<=t)}
+function draw(){document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.v===view));
+ if(view==='graph')drawGraph();else if(view==='list')drawList();else if(view==='diff')drawDiff();else drawBoard()}
+function drawGraph(){layout();const ns=visible(),ids=new Set(ns.map(n=>n.id));let h='<svg id="svg">';
+ for(const e of G.edges){if(!ids.has(e.source)||!ids.has(e.target)||e.status==='rejected')continue;const a=pos[e.source],b=pos[e.target];
+  h+=`<line data-e="${e.id}" x1="${a.x+90}" y1="${a.y+25}" x2="${b.x+90}" y2="${b.y+25}" stroke="${REL[e.relation]||'#555'}" stroke-width="${e.relation==='supports'||e.relation==='contradicts'?2.5:1.5}" stroke-dasharray="${e.status==='suggested'?'5 4':''}" style="cursor:pointer"/>`}
+ for(const n of ns){const p=pos[n.id],c=n.metadata.confidence;h+=`<g class="node ${sel===n.id?'sel':''} ${hits.has(n.id)?'hit':''}" data-n="${n.id}" transform="translate(${p.x},${p.y})" style="cursor:grab"><rect width="180" height="50" rx="8" style="stroke:${COL[n.type]}"/><text class="t" x="8" y="14">${n.type}${c!=null?' · conf '+c:''}</text><text x="8" y="32">${esc(n.title.slice(0,27))}</text>`+
+  (c!=null?`<rect x="8" y="40" width="164" height="4" rx="2" style="fill:#0f1419;stroke:none"/><rect x="8" y="40" width="${164*c}" height="4" rx="2" style="fill:${c>.6?'#5fbf8a':c>.4?'#e8a33d':'#e5645c'};stroke:none"/>`:'')+'</g>'}
+ $('view').innerHTML=h+'</svg>';wire()}
+function wire(){const svg=$('svg');svg.querySelectorAll('[data-e]').forEach(l=>l.onclick=()=>inspectEdge(l.dataset.e));
+ svg.querySelectorAll('.node').forEach(g=>{g.onmousedown=ev=>{const id=g.dataset.n,sx=ev.clientX,sy=ev.clientY,o={...pos[id]};let moved=false;
+  const mv=e=>{moved=true;pos[id]={x:o.x+e.clientX-sx,y:o.y+e.clientY-sy};drawGraph()};const up=()=>{document.removeEventListener('mousemove',mv);document.removeEventListener('mouseup',up);if(!moved)inspectNode(id)};
+  document.addEventListener('mousemove',mv);document.addEventListener('mouseup',up)}})}
+function inspectNode(id){sel=id;const n=G.nodes.find(x=>x.id===id),m=n.metadata;const ev=G.edges.filter(e=>e.target===id&&['supports','contradicts'].includes(e.relation));
+ $('insp').innerHTML=`<b>${esc(n.title)}</b> <span class="tag">${n.type}</span><p>${esc(n.preview)}</p>`+(m.confidence!=null?`<div class="bar"><div style="width:${m.confidence*100}%;background:var(--amber)"></div></div>
+ <p>Confidence ${m.confidence}${m.override!=null?' (manual)':''} · paper reports ${m.reported??'n/a'}%</p><input id="ov" type="number" step="0.05" min="0" max="1" placeholder="Override confidence 0-1"><button onclick="ovr('${id}')">Set override</button><button onclick="post('/nodes/${id}/override',{}).then(load)">Clear override</button>`:'')+
+ ev.map(e=>`<div class="card" style="border-color:${REL[e.relation]}"><b>${e.relation}</b> ← ${esc(G.nodes.find(x=>x.id===e.source)?.title.slice(0,30))}<br>${esc(e.reason)}<br><span class="tag">${e.status}</span> <a href="#" onclick="inspectEdge('${e.id}');return false">review</a></div>`).join('')+
+ (m.cause?`<p>Cause: ${esc(m.cause)}<br>Time lost: ${Math.round(m.time_lost||0)}s</p>`:'')+`<input id="tg" value="${esc(n.tags)}" placeholder="tags"><button onclick="tag('${id}')">Save tags</button><button onclick="if(confirm('Delete?'))api('/nodes/${id}',{method:'DELETE'}).then(load)">Delete node</button>`;drawGraph()}
+function inspectEdge(id){const e=G.edges.find(x=>x.id===id);$('insp').innerHTML=`<b>${e.relation}</b> <span class="tag">${e.status}</span><p>${esc(e.reason)}</p>
+ <button class="pri" onclick="ed('${id}','accepted')">Accept</button><button onclick="ed('${id}','rejected')">Reject</button>
+ <select id="rl">${Object.keys(REL).map(r=>`<option ${r===e.relation?'selected':''}>${r}</option>`).join('')}</select><button onclick="api('/edges/${id}',{method:'PATCH',body:JSON.stringify({relation:$('rl').value})}).then(load)">Change relation</button>`}
+const ed=(id,s)=>api('/edges/'+id,{method:'PATCH',body:JSON.stringify({status:s})}).then(load);
+const ovr=(id)=>post('/nodes/'+id+'/override',{confidence:parseFloat($('ov').value)}).then(load);
+const tag=(id)=>api('/nodes/'+id,{method:'PATCH',body:JSON.stringify({tags:$('tg').value})}).then(load);
+function drawList(){$('view').innerHTML='<div style="padding:12px"><table><tr><th>Type</th><th>Title</th><th>Tags</th><th>Info</th></tr>'+visible().map(n=>`<tr onclick="inspectNode('${n.id}')" style="cursor:pointer"><td><span class="tag" style="color:${COL[n.type]}">${n.type}</span></td><td>${esc(n.title)}</td><td>${esc(n.tags)}</td><td>${n.metadata.confidence!=null?'conf '+n.metadata.confidence:esc(n.preview.slice(0,80))}</td></tr>`).join('')+'</table></div>'}
+async function drawDiff(){const o=G.branches.filter(b=>b.id!==br);if(!o.length){$('view').innerHTML='<p style="padding:14px">No other branch yet. Use "Fork branch &amp; re-run".</p>';return}
+ const other=o[o.length-1],main=G.branches[0].id,a=br===main?main:br,b=br===main?other.id:main;const d=await api(`/workspaces/${ws}/diff?a=${main}&b=${other.id}`);
+ $('view').innerHTML=`<div style="padding:12px"><p><span class="tag">main</span> vs <span class="tag">${esc(other.name)}</span> ${esc(other.config)}</p>`+(d.length?d.map(x=>`<div class="card"><b>${esc(x.claim.slice(0,90))}</b><div class="two"><div><h4>main</h4>acc ${x.a.accuracy.toFixed(1)}%<br>gap ${x.a.gap==null?'n/a':x.a.gap.toFixed(1)} pts<br><code>${esc(JSON.stringify(x.a.config))}</code></div>
+ <div><h4>${esc(other.name)}</h4>acc ${x.b.accuracy.toFixed(1)}%<br>gap ${x.b.gap==null?'n/a':x.b.gap.toFixed(1)} pts<br><code>${esc(JSON.stringify(x.b.config))}</code></div></div><p>Paper reports ${x.reported??'n/a'}%. <b>Changed:</b> ${esc(JSON.stringify(x.changed))}</p><p>${esc(x.explanation)}</p></div>`).join(''):'<p>Waiting for the branch re-run to finish...</p>')+'</div>'}
+async function drawBoard(){const l=await api('/leaderboard');$('view').innerHTML='<div style="padding:12px"><table><tr><th>Agent</th><th>Tasks</th><th>Avg reward</th><th>CPU s</th><th>Status</th></tr>'+l.map(a=>`<tr><td>${a.agent}</td><td>${a.n}</td><td>${a.avg.toFixed(2)}</td><td>${(a.cost||0).toFixed(1)}</td><td>${a.retired?'retired':'active'}</td></tr>`).join('')+'</table></div>'}
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{view=b.dataset.v;draw()});
+async function search(v){const r=v?await api(`/workspaces/${ws}/search?q=${encodeURIComponent(v)}&branch=${br}`):[];hits=new Set(r.map(x=>x.id));if(r[0]){sel=r[0].id;view='graph'}draw()}
+async function addPaper(){await post(`/workspaces/${ws}/papers`,{title:$('pt').value,text:$('px').value,url:$('pu').value,branch:br});['pt','px','pu'].forEach(i=>$(i).value='')}
+async function upload(){const file=$('pf').files[0];if(!file)return;const f=new FormData();f.append('file',file);f.append('branch',br);try{await api(`/workspaces/${ws}/upload`,{method:'POST',body:f});notify('PDF queued for import.')}finally{$('pf').value=''}}
+async function addNode(){await post(`/workspaces/${ws}/nodes`,{type:$('nt').value,title:$('nn').value,preview:$('nb').value,branch:br});$('nn').value=$('nb').value='';load()}
+const replicate=()=>{const n=G.nodes.find(x=>x.id===sel);if(!n||n.type!=='claim')return alert('Select a claim node first');post(`/workspaces/${ws}/replicate`,{claim_id:sel,branch:br})};
+const fork=()=>{const lr=parseFloat($('lr').value);if(!lr)return alert('Enter a learning rate');post(`/workspaces/${ws}/branches`,{name:`lr=${lr}`,overrides:{lr},parent:br})};
+function replay(){let v=0;$('tl').value=0;clearInterval(timer);timer=setInterval(()=>{v+=25;$('tl').value=v;draw();if(v>=1000)clearInterval(timer)},120)}
+function addFeed(e){const d=document.createElement('div');d.className='ev '+e.status;d.id='ev'+e.id;
+ d.innerHTML=`<b>${e.agent}</b> ${esc(e.action)} <span class="tag">${e.status}</span>${e.detail&&e.status!=='done'?`<br><span style="color:var(--mut)">${esc(e.detail.slice(0,160))}</span>`:''}`+
+ (e.status==='pending'&&e.approval_id?`<br><button class="pri" style="width:auto" onclick="dec('${e.approval_id}','approve',this)">Approve</button> <button style="width:auto" onclick="dec('${e.approval_id}','reject',this)">Reject</button>`:'');
+ const f=$('feed');f.prepend(d)}
+const dec=(a,d,b)=>{api(`/approvals/${a}/${d}`,{method:'POST'});b.parentElement.querySelectorAll('button').forEach(x=>x.remove())};
+async function feedInit(){$('feed').innerHTML='';(await api(`/workspaces/${ws}/events`)).forEach(e=>{if(e.status!=='pending')addFeed(e)})}
+function connect(){const s=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws');s.onmessage=m=>{const e=JSON.parse(m.data);if(e.workspace_id!==ws)return;addFeed(e);clearTimeout(window.rt);window.rt=setTimeout(load,350)};s.onclose=()=>setTimeout(connect,1500)}
+init();connect();
+</script></body></html>
