@@ -1,13 +1,17 @@
 import { useState, type ChangeEvent, type FormEvent } from 'react';
-import { FileUp, Plus, Sparkles } from 'lucide-react';
+import { FileUp, FlaskConical, GitFork, Plus, Sparkles } from 'lucide-react';
 import { useWorkspace } from '../store/useWorkspace';
 
 export function Sidebar() {
   const activeWorkspaceId = useWorkspace((s) => s.activeWorkspaceId);
+  const selectedNodeId = useWorkspace((s) => s.selectedNodeId);
+  const nodes = useWorkspace((s) => s.nodes);
   const addPaper = useWorkspace((s) => s.addPaper);
   const uploadPdf = useWorkspace((s) => s.uploadPdf);
   const loadDemo = useWorkspace((s) => s.loadDemo);
   const addNode = useWorkspace((s) => s.addNode);
+  const replicateClaim = useWorkspace((s) => s.replicateClaim);
+  const forkBranch = useWorkspace((s) => s.forkBranch);
 
   const [paperTitle, setPaperTitle] = useState('');
   const [paperText, setPaperText] = useState('');
@@ -18,6 +22,9 @@ export function Sidebar() {
   const [nodePreview, setNodePreview] = useState('');
   const [nodeLink, setNodeLink] = useState('');
   const [nodeTags, setNodeTags] = useState('');
+  const [forkLr, setForkLr] = useState('');
+
+  const selectedClaim = nodes.find((n) => n.id === selectedNodeId && n.type === 'claim');
 
   const handlePaperSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -170,6 +177,46 @@ export function Sidebar() {
             Add node
           </button>
         </form>
+      </section>
+
+      <section className="space-y-2 border-t border-[#2a323d] pt-3">
+        <h2 className="text-[11px] font-semibold uppercase tracking-widest text-[#e8a33d]">
+          Replication &amp; Branch
+        </h2>
+        <button
+          type="button"
+          disabled={disabled || !selectedClaim}
+          onClick={() => selectedClaim && void replicateClaim(selectedClaim.id)}
+          className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-[#2a323d] bg-[#222b36] px-3 py-1.5 text-xs hover:border-[#e8a33d] disabled:opacity-40"
+          title={selectedClaim ? 'Replicate selected claim' : 'Select a claim node first'}
+        >
+          <FlaskConical className="h-3.5 w-3.5 text-[#b392e8]" />
+          Replicate selected claim
+        </button>
+        <div className="flex gap-1.5">
+          <input
+            value={forkLr}
+            onChange={(e) => setForkLr(e.target.value)}
+            placeholder="What-if lr (e.g. 0.1)"
+            disabled={disabled}
+            className="min-w-0 flex-1 rounded-lg border border-[#2a323d] bg-[#0f1419] px-2 py-1 text-xs focus:border-[#e8a33d] focus:outline-none"
+          />
+          <button
+            type="button"
+            disabled={disabled || !Number.isFinite(parseFloat(forkLr))}
+            onClick={() => {
+              const lr = parseFloat(forkLr);
+              if (Number.isFinite(lr)) {
+                void forkBranch(`lr=${lr}`, { lr });
+                setForkLr('');
+              }
+            }}
+            className="inline-flex items-center gap-1 rounded-lg border border-[#2a323d] bg-[#222b36] px-2.5 py-1 text-xs hover:border-[#e8a33d] disabled:opacity-40"
+          >
+            <GitFork className="h-3.5 w-3.5" />
+            Fork
+          </button>
+        </div>
       </section>
     </aside>
   );

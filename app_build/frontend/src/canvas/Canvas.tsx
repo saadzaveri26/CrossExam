@@ -48,6 +48,7 @@ function computeFlowNodes(apiNodes: ApiNode[]): CrossExamNode[] {
 export function Canvas() {
   const apiNodes = useWorkspace((s) => s.nodes);
   const apiEdges = useWorkspace((s) => s.edges);
+  const timelineCutoff = useWorkspace((s) => s.timelineCutoff);
   const loading = useWorkspace((s) => s.loading);
   const saveNodePosition = useWorkspace((s) => s.saveNodePosition);
   const selectNode = useWorkspace((s) => s.selectNode);
@@ -60,13 +61,20 @@ export function Canvas() {
   const [edges, setEdges, onEdgesChange] = useEdgesState<CrossExamEdge>([]);
 
   useEffect(() => {
-    setNodes(computeFlowNodes(apiNodes));
-  }, [apiNodes, setNodes]);
+    const visible =
+      timelineCutoff === null ? apiNodes : apiNodes.filter((n) => n.created <= timelineCutoff);
+    setNodes(computeFlowNodes(visible));
+  }, [apiNodes, setNodes, timelineCutoff]);
 
   useEffect(() => {
+    const visibleIds = new Set(
+      (timelineCutoff === null ? apiNodes : apiNodes.filter((n) => n.created <= timelineCutoff)).map(
+        (n) => n.id,
+      ),
+    );
     setEdges(
       apiEdges
-        .filter((e) => e.status !== 'rejected')
+        .filter((e) => e.status !== 'rejected' && visibleIds.has(e.source) && visibleIds.has(e.target))
         .map((e) => ({
           id: e.id,
           source: e.source,
@@ -75,7 +83,7 @@ export function Canvas() {
           data: { edge: e },
         })),
     );
-  }, [apiEdges, setEdges]);
+  }, [apiEdges, apiNodes, setEdges, timelineCutoff]);
 
   useEffect(() => {
     if (!focusNodeId) return;

@@ -84,6 +84,54 @@ export interface WhyResponse {
   evidence: WhyEvidenceItem[];
 }
 
+export interface AgentScore {
+  agent: string;
+  n: number;
+  avg: number;
+  cost: number | null;
+  retired: boolean;
+}
+
+export interface StatusResponse {
+  paused: boolean;
+  pending: number;
+  agents: AgentScore[];
+  scars: number;
+  memory_hits: number;
+}
+
+export interface AgentBudgetItem {
+  agent: string;
+  used_secs: number;
+  budget_secs: number;
+  remaining_secs: number;
+  tasks: number;
+}
+
+export interface BudgetResponse {
+  agents: AgentBudgetItem[];
+  total_used: number;
+  total_budget: number;
+}
+
+export interface DiffRunSide {
+  config: Record<string, unknown>;
+  accuracy: number;
+  gap: number | null;
+}
+
+export interface DiffItem {
+  claim: string;
+  reported: number | null;
+  reported_value?: number | null;
+  a: DiffRunSide;
+  b: DiffRunSide;
+  run?: DiffRunSide;
+  branch?: DiffRunSide;
+  changed: Record<string, [unknown, unknown]>;
+  explanation: string;
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const isForm = init?.body instanceof FormData;
   const headers: Record<string, string> = isForm ? {} : { 'Content-Type': 'application/json' };
@@ -157,4 +205,39 @@ export const api = {
       `/events?workspace=${encodeURIComponent(workspaceId)}${branchId ? `&branch=${encodeURIComponent(branchId)}` : ''}`,
     ),
   getWhy: (nodeId: string) => request<WhyResponse>(`/nodes/${nodeId}/why`),
+  getStatus: () => request<StatusResponse>('/status'),
+  pauseAgents: () => request<{ paused: boolean }>('/pause', { method: 'POST' }),
+  resumeAgents: () => request<{ paused: boolean }>('/resume', { method: 'POST' }),
+  decideApproval: (approvalId: string, decision: 'approve' | 'reject') =>
+    request<{ ok: boolean }>(`/approvals/${approvalId}/${decision}`, { method: 'POST' }),
+  redirectApproval: (approvalId: string, instruction: string) =>
+    request<{ ok: boolean; instruction: string }>(`/approvals/${approvalId}/redirect`, {
+      method: 'POST',
+      body: JSON.stringify({ instruction }),
+    }),
+  getBudget: () => request<BudgetResponse>('/agents/budget'),
+  getLeaderboard: () => request<AgentScore[]>('/leaderboard'),
+  replicate: (workspaceId: string, claimId: string, branchId?: string | null) =>
+    request<{ ok: boolean }>(`/workspaces/${workspaceId}/replicate`, {
+      method: 'POST',
+      body: JSON.stringify({ claim_id: claimId, branch: branchId }),
+    }),
+  forkBranch: (
+    workspaceId: string,
+    payload: { name: string; overrides: Record<string, unknown>; parent?: string | null },
+  ) =>
+    request<{ ok: boolean }>(`/workspaces/${workspaceId}/branches`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  getDiff: (workspaceId: string, a: string, b: string) =>
+    request<DiffItem[]>(`/workspaces/${workspaceId}/diff?a=${encodeURIComponent(a)}&b=${encodeURIComponent(b)}`),
+  mergeBranch: (branchId: string) =>
+    request<{ ok: boolean; branch_id: string; parent_id: string }>(`/branches/${branchId}/merge`, {
+      method: 'POST',
+    }),
+  discardBranch: (branchId: string) =>
+    request<{ ok: boolean; branch_id: string; status: string }>(`/branches/${branchId}/discard`, {
+      method: 'POST',
+    }),
 };

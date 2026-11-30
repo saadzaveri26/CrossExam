@@ -90,7 +90,7 @@ export function WhyPanel() {
   };
 
   return (
-    <aside className="flex w-96 shrink-0 flex-col overflow-y-auto border-l border-[#2a323d] bg-[#171d25] p-3.5 text-sm">
+    <div className="flex flex-col p-3.5 text-sm">
       <div className="flex items-center justify-between border-b border-[#2a323d] pb-2">
         <h2 className="text-xs font-semibold uppercase tracking-widest text-[#e8a33d]">
           Why? Explainability
@@ -261,6 +261,6 @@ export function WhyPanel() {
           </section>
         </div>
       )}
-    </aside>
+    </div>
   );
 }

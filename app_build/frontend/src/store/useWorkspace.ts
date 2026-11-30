@@ -11,6 +11,8 @@ import type { WsStatus } from '../api/ws';
 
 const positionTimers = new Map<string, number>();
 
+export type RightTab = 'why' | 'feed' | 'budget' | 'leaderboard';
+
 interface WorkspaceState {
   workspaces: Workspace[];
   activeWorkspaceId: string | null;
@@ -22,6 +24,10 @@ interface WorkspaceState {
   selectedNodeId: string | null;
   selectedEdgeId: string | null;
   focusNodeId: string | null;
+  rightTab: RightTab;
+  diffOpen: boolean;
+  paused: boolean;
+  timelineCutoff: number | null;
   wsStatus: WsStatus;
   loading: boolean;
   error: string | null;
@@ -32,10 +38,22 @@ interface WorkspaceState {
   createWorkspace: (name: string) => Promise<void>;
   selectBranch: (branchId: string) => Promise<void>;
   refreshGraph: () => Promise<void>;
+  refreshEvents: () => Promise<void>;
+  refreshStatus: () => Promise<void>;
+  togglePause: () => Promise<void>;
+  decideApproval: (approvalId: string, decision: 'approve' | 'reject') => Promise<void>;
+  redirectApproval: (approvalId: string, instruction: string) => Promise<void>;
+  replicateClaim: (claimId: string) => Promise<void>;
+  forkBranch: (name: string, overrides: Record<string, unknown>) => Promise<void>;
+  mergeBranch: (branchId: string) => Promise<void>;
+  discardBranch: (branchId: string) => Promise<void>;
   selectNode: (nodeId: string | null) => void;
   selectEdge: (edgeId: string | null) => void;
   focusNode: (nodeId: string | null) => void;
   clearFocus: () => void;
+  setRightTab: (tab: RightTab) => void;
+  setDiffOpen: (open: boolean) => void;
+  setTimelineCutoff: (ts: number | null) => void;
   addPaper: (payload: { title: string; text: string; url: string }) => Promise<void>;
   uploadPdf: (file: File) => Promise<void>;
   loadDemo: () => Promise<void>;
@@ -65,6 +83,10 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
   selectedNodeId: null,
   selectedEdgeId: null,
   focusNodeId: null,
+  rightTab: 'feed',
+  diffOpen: false,
+  paused: false,
+  timelineCutoff: null,
   wsStatus: 'connecting',
   loading: false,
   error: null,
@@ -88,15 +110,22 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
       }
       const activeWorkspaceId = get().activeWorkspaceId ?? workspaces[0].id;
       set({ workspaces, activeWorkspaceId });
-      await get().refreshGraph();
+      await Promise.all([get().refreshGraph(), get().refreshEvents(), get().refreshStatus()]);
     } catch (err) {
       set({ loading: false, error: err instanceof Error ? err.message : 'Failed to load workspaces' });
     }
   },
 
   selectWorkspace: async (workspaceId) => {
-    set({ activeWorkspaceId: workspaceId, activeBranchId: null, selectedNodeId: null, selectedEdgeId: null, error: null });
-    await get().refreshGraph();
+    set({
+      activeWorkspaceId: workspaceId,
+      activeBranchId: null,
+      selectedNodeId: null,
+      selectedEdgeId: null,
+      timelineCutoff: null,
+      error: null,
+    });
+    await Promise.all([get().refreshGraph(), get().refreshEvents()]);
   },
 
   createWorkspace: async (name) => {
@@ -104,8 +133,15 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
     try {
       const { id } = await api.createWorkspace(name);
       const workspaces = await api.listWorkspaces();
-      set({ workspaces, activeWorkspaceId: id, activeBranchId: null, selectedNodeId: null, selectedEdgeId: null });
-      await get().refreshGraph();
+      set({
+        workspaces,
+        activeWorkspaceId: id,
+        activeBranchId: null,
+        selectedNodeId: null,
+        selectedEdgeId: null,
+        timelineCutoff: null,
+      });
+      await Promise.all([get().refreshGraph(), get().refreshEvents()]);
     } catch (err) {
       set({ loading: false, error: err instanceof Error ? err.message : 'Failed to create workspace' });
     }
@@ -134,10 +170,122 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
     }
   },
 
-  selectNode: (selectedNodeId) => set({ selectedNodeId, selectedEdgeId: null }),
-  selectEdge: (selectedEdgeId) => set({ selectedEdgeId, selectedNodeId: null }),
-  focusNode: (focusNodeId) => set({ focusNodeId, selectedNodeId: focusNodeId, selectedEdgeId: null }),
+  refreshEvents: async () => {
+    const { activeWorkspaceId } = get();
+    if (!activeWorkspaceId) return;
+    try {
+      const events = await api.getEvents(activeWorkspaceId);
+      set({ events });
+    } catch {
+      // Ignore transient event fetch errors
+    }
+  },
+
+  refreshStatus: async () => {
+    try {
+      const st = await api.getStatus();
+      set({ paused: st.paused });
+    } catch {
+      // Ignore transient status fetch errors
+    }
+  },
+
+  togglePause: async () => {
+    const currentlyPaused = get().paused;
+    try {
+      const res = currentlyPaused ? await api.resumeAgents() : await api.pauseAgents();
+      set({ paused: res.paused, notice: res.paused ? 'Agents paused.' : 'Agents resumed.' });
+    } catch (err) {
+      set({ error: err instanceof Error ? err.message : 'Failed to toggle pause' });
+    }
+  },
+
+  decideApproval: async (approvalId, decision) => {
+    try {
+      await api.decideApproval(approvalId, decision);
+      set((state) => ({
+        events: state.events.map((e) =>
+          e.approval_id === approvalId ? { ...e, status: decision === 'approve' ? 'approved' : 'rejected' } : e,
+        ),
+      }));
+    } catch (err) {
+      set({ error: err instanceof Error ? err.message : 'Failed to submit approval' });
+    }
+  },
+
+  redirectApproval: async (approvalId, instruction) => {
+    try {
+      await api.redirectApproval(approvalId, instruction);
+      set((state) => ({
+        events: state.events.map((e) =>
+          e.approval_id === approvalId ? { ...e, status: 'redirected' } : e,
+        ),
+        notice: `Redirected agent: ${instruction}`,
+      }));
+    } catch (err) {
+      set({ error: err instanceof Error ? err.message : 'Failed to redirect agent' });
+    }
+  },
+
+  replicateClaim: async (claimId) => {
+    const { activeWorkspaceId, activeBranchId } = get();
+    if (!activeWorkspaceId) return;
+    try {
+      await api.replicate(activeWorkspaceId, claimId, activeBranchId);
+      set({ rightTab: 'feed', notice: 'Replication queued (check Agent feed for approval).' });
+    } catch (err) {
+      set({ error: err instanceof Error ? err.message : 'Failed to start replication' });
+    }
+  },
+
+  forkBranch: async (name, overrides) => {
+    const { activeWorkspaceId, activeBranchId } = get();
+    if (!activeWorkspaceId) return;
+    try {
+      await api.forkBranch(activeWorkspaceId, { name, overrides, parent: activeBranchId });
+      set({ rightTab: 'feed', notice: `Branch '${name}' forked and re-run queued.` });
+    } catch (err) {
+      set({ error: err instanceof Error ? err.message : 'Failed to fork branch' });
+    }
+  },
+
+  mergeBranch: async (branchId) => {
+    try {
+      const res = await api.mergeBranch(branchId);
+      set({ activeBranchId: res.parent_id, diffOpen: false, notice: 'Merged branch into parent.' });
+      await Promise.all([get().refreshGraph(), get().refreshEvents()]);
+    } catch (err) {
+      set({ error: err instanceof Error ? err.message : 'Failed to merge branch' });
+    }
+  },
+
+  discardBranch: async (branchId) => {
+    try {
+      await api.discardBranch(branchId);
+      set({ activeBranchId: null, diffOpen: false, notice: 'Branch discarded (events preserved).' });
+      await Promise.all([get().refreshGraph(), get().refreshEvents()]);
+    } catch (err) {
+      set({ error: err instanceof Error ? err.message : 'Failed to discard branch' });
+    }
+  },
+
+  selectNode: (selectedNodeId) =>
+    set((state) => ({
+      selectedNodeId,
+      selectedEdgeId: null,
+      rightTab: selectedNodeId ? 'why' : state.rightTab,
+    })),
+  selectEdge: (selectedEdgeId) =>
+    set((state) => ({
+      selectedEdgeId,
+      selectedNodeId: null,
+      rightTab: selectedEdgeId ? 'why' : state.rightTab,
+    })),
+  focusNode: (focusNodeId) => set({ focusNodeId, selectedNodeId: focusNodeId, selectedEdgeId: null, rightTab: 'why' }),
   clearFocus: () => set({ focusNodeId: null }),
+  setRightTab: (rightTab) => set({ rightTab }),
+  setDiffOpen: (diffOpen) => set({ diffOpen }),
+  setTimelineCutoff: (timelineCutoff) => set({ timelineCutoff }),
 
   addPaper: async (payload) => {
     const { activeWorkspaceId, activeBranchId } = get();

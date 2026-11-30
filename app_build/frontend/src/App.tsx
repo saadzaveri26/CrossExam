@@ -1,11 +1,23 @@
 import { useEffect } from 'react';
 import { ReactFlowProvider } from '@xyflow/react';
-import { GitBranch, Layers, Plus, RefreshCw, X } from 'lucide-react';
+import { GitBranch, GitCompare, Layers, Pause, Play, Plus, RefreshCw, X } from 'lucide-react';
 import { createWsClient } from './api/ws';
 import { Canvas } from './canvas/Canvas';
+import { AgentFeed } from './panels/AgentFeed';
+import { BranchDiff } from './panels/BranchDiff';
+import { BudgetPanel } from './panels/BudgetPanel';
+import { Leaderboard } from './panels/Leaderboard';
 import { Sidebar } from './panels/Sidebar';
+import { Timeline } from './panels/Timeline';
 import { WhyPanel } from './panels/WhyPanel';
-import { useWorkspace } from './store/useWorkspace';
+import { useWorkspace, type RightTab } from './store/useWorkspace';
+
+const RIGHT_TABS: { id: RightTab; label: string }[] = [
+  { id: 'why', label: 'Why' },
+  { id: 'feed', label: 'Agent feed' },
+  { id: 'budget', label: 'Budget' },
+  { id: 'leaderboard', label: 'Leaderboard' },
+];
 
 function WorkspaceShell() {
   const {
@@ -13,6 +25,8 @@ function WorkspaceShell() {
     activeWorkspaceId,
     branches,
     activeBranchId,
+    rightTab,
+    paused,
     wsStatus,
     loading,
     error,
@@ -22,6 +36,9 @@ function WorkspaceShell() {
     createWorkspace,
     selectBranch,
     refreshGraph,
+    togglePause,
+    setRightTab,
+    setDiffOpen,
     setWsStatus,
     pushEvent,
     clearNotice,
@@ -107,6 +124,28 @@ function WorkspaceShell() {
         </div>
 
         <div className="ml-auto flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setDiffOpen(true)}
+            className="inline-flex items-center gap-1 rounded-lg border border-[#2a323d] bg-[#222b36] px-2.5 py-1 text-xs hover:border-[#e8a33d]"
+          >
+            <GitCompare className="h-3.5 w-3.5 text-[#e8a33d]" />
+            Branch Diff
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void togglePause()}
+            className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium ${
+              paused
+                ? 'border-[#5fbf8a] bg-[#13261d] text-[#5fbf8a]'
+                : 'border-[#e8a33d] bg-[#2a2412] text-[#e8a33d]'
+            }`}
+          >
+            {paused ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
+            {paused ? 'Resume agents' : 'Pause agents'}
+          </button>
+
           <span
             className={`rounded-full border px-2.5 py-0.5 text-xs ${
               wsStatus === 'live'
@@ -152,13 +191,59 @@ function WorkspaceShell() {
 
       <div className="flex min-h-0 flex-1">
         <Sidebar />
-        <main className="min-w-0 flex-1">
-          <Canvas />
-        </main>
-        <WhyPanel />
+
+        <div className="flex min-w-0 flex-1 flex-col">
+          <main className="min-h-0 flex-1">
+            <Canvas />
+          </main>
+          <Timeline />
+        </div>
+
+        <aside className="flex w-96 shrink-0 flex-col border-l border-[#2a323d] bg-[#171d25]">
+          <div className="flex shrink-0 border-b border-[#2a323d] px-2 pt-2">
+            {RIGHT_TABS.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setRightTab(t.id)}
+                className={`border-b-2 px-3 py-1.5 text-xs font-medium transition-colors ${
+                  rightTab === t.id
+                    ? 'border-[#e8a33d] text-[#e8a33d]'
+                    : 'border-transparent text-[#8b93a0] hover:text-[#e7e2d6]'
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            {rightTab === 'why' && (
+              <WhyPanelOrEmpty />
+            )}
+            {rightTab === 'feed' && <AgentFeed />}
+            {rightTab === 'budget' && <BudgetPanel />}
+            {rightTab === 'leaderboard' && <Leaderboard />}
+          </div>
+        </aside>
       </div>
+
+      <BranchDiff />
     </div>
   );
+}
+
+function WhyPanelOrEmpty() {
+  const selectedNodeId = useWorkspace((s) => s.selectedNodeId);
+  const selectedEdgeId = useWorkspace((s) => s.selectedEdgeId);
+  if (!selectedNodeId && !selectedEdgeId) {
+    return (
+      <p className="p-4 text-xs text-[#8b93a0]">
+        Click any claim node or evidence edge on the canvas to inspect its Why explanation.
+      </p>
+    );
+  }
+  return <WhyPanel />;
 }
 
 export default function App() {
