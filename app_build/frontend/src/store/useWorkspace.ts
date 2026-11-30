@@ -12,7 +12,7 @@ import type { WsStatus } from '../api/ws';
 const positionTimers = new Map<string, number>();
 
 export type RightTab = 'why' | 'feed' | 'budget' | 'leaderboard';
-export type ViewMode = 'graph' | 'topic' | 'list';
+export type ViewMode = 'graph' | 'topic' | 'list' | 'city';
 export type ThemeMode = 'dark' | 'light';
 
 interface WorkspaceState {

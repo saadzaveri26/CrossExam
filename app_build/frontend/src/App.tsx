@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { ReactFlowProvider } from '@xyflow/react';
 import {
   Download,
@@ -28,6 +28,8 @@ import { useWorkspace, type RightTab, type ViewMode } from './store/useWorkspace
 import { ListView } from './views/ListView';
 import { TopicView } from './views/TopicView';
 
+const CityView = lazy(() => import('./views/CityView'));
+
 const RIGHT_TABS: { id: RightTab; label: string }[] = [
   { id: 'why', label: 'Why' },
   { id: 'feed', label: 'Agent feed' },
@@ -39,6 +41,7 @@ const VIEW_MODES: { id: ViewMode; label: string }[] = [
   { id: 'graph', label: 'Graph' },
   { id: 'topic', label: 'Topic' },
   { id: 'list', label: 'List' },
+  { id: 'city', label: 'City' },
 ];
 
 function WorkspaceShell() {
@@ -240,7 +243,7 @@ function WorkspaceShell() {
                   key={h.id}
                   type="button"
                   onClick={() => {
-                    setViewMode('graph');
+                    if (viewMode !== 'city') setViewMode('graph');
                     focusNode(h.id);
                     setHits([]);
                   }}
@@ -349,6 +352,17 @@ function WorkspaceShell() {
             {viewMode === 'graph' && <Canvas />}
             {viewMode === 'topic' && <TopicView />}
             {viewMode === 'list' && <ListView />}
+            {viewMode === 'city' && (
+              <Suspense
+                fallback={
+                  <div className="flex h-full items-center justify-center text-sm text-[#8b93a0]">
+                    Loading 3D Research City...
+                  </div>
+                }
+              >
+                <CityView />
+              </Suspense>
+            )}
           </main>
           <Timeline />
         </div>

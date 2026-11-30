@@ -64,7 +64,7 @@ pytest>=8
 | zustand | `^5` | Range | Small global state for the canvas |
 | typescript | `~5.9` | Range | Deliberate choice: TypeScript 7 (native compiler) is brand new and may not match every plugin and linter yet. Revisit after the hackathon |
 | lucide-react | latest major at install | Range | Icons. Lock via package-lock.json |
-| three, @react-three/fiber, @react-three/drei | latest at install | Range | OPTIONAL, only for the 3D Research City. R3F 9.x pairs with React 19. Install only if phases 1 to 6 are done |
+| three, @react-three/fiber, @react-three/drei | `three` `0.187.0`, `@react-three/fiber` `9.8.2`, `@react-three/drei` `10.7.9` (plus `@types/three` `0.187.0`) | Verified (2026-11-30) | OPTIONAL, only for the 3D Research City. R3F 9.x pairs with React 19. Installed after Phases 1–7 |
 
 Install commands (PowerShell, from `app_build`):
 
