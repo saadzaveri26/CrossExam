@@ -21,6 +21,7 @@ interface WorkspaceState {
   events: AgentEvent[];
   selectedNodeId: string | null;
   selectedEdgeId: string | null;
+  focusNodeId: string | null;
   wsStatus: WsStatus;
   loading: boolean;
   error: string | null;
@@ -33,6 +34,8 @@ interface WorkspaceState {
   refreshGraph: () => Promise<void>;
   selectNode: (nodeId: string | null) => void;
   selectEdge: (edgeId: string | null) => void;
+  focusNode: (nodeId: string | null) => void;
+  clearFocus: () => void;
   addPaper: (payload: { title: string; text: string; url: string }) => Promise<void>;
   uploadPdf: (file: File) => Promise<void>;
   loadDemo: () => Promise<void>;
@@ -61,6 +64,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
   events: [],
   selectedNodeId: null,
   selectedEdgeId: null,
+  focusNodeId: null,
   wsStatus: 'connecting',
   loading: false,
   error: null,
@@ -132,6 +136,8 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
 
   selectNode: (selectedNodeId) => set({ selectedNodeId, selectedEdgeId: null }),
   selectEdge: (selectedEdgeId) => set({ selectedEdgeId, selectedNodeId: null }),
+  focusNode: (focusNodeId) => set({ focusNodeId, selectedNodeId: focusNodeId, selectedEdgeId: null }),
+  clearFocus: () => set({ focusNodeId: null }),
 
   addPaper: async (payload) => {
     const { activeWorkspaceId, activeBranchId } = get();

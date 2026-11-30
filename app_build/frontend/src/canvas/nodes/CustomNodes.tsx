@@ -11,6 +11,9 @@ import {
   Scale,
 } from 'lucide-react';
 import type { ApiNode } from '../../api/client';
+import { ConfidenceMeter } from '../../components/ConfidenceMeter';
+import { EvidenceMeter } from '../../components/EvidenceMeter';
+import { SimulatedTag } from '../../components/SimulatedTag';
 
 export interface CrossExamNodeData extends Record<string, unknown> {
   node: ApiNode;
@@ -77,12 +80,23 @@ const BaseNodeCard = memo(function BaseNodeCard({ data, selected }: NodeProps<Cr
   const gap = num(meta.gap);
   const statusBadge =
     apiNode.type === 'claim'
-      ? confidence !== null && confidence >= 0.65
-        ? 'supported'
-        : confidence !== null && confidence <= 0.4
-          ? 'disputed'
-          : 'untested'
+      ? meta.stale === true || meta.status === 'stale'
+        ? 'stale'
+        : confidence !== null && confidence >= 0.65
+          ? 'supported'
+          : confidence !== null && confidence <= 0.4
+            ? 'disputed'
+            : 'untested'
       : str(meta.status);
+
+  const badgeColor =
+    statusBadge === 'supported'
+      ? 'border-[#5fbf8a] text-[#5fbf8a]'
+      : statusBadge === 'disputed'
+        ? 'border-[#e5645c] text-[#e5645c]'
+        : statusBadge === 'stale'
+          ? 'border-[#e8a33d] text-[#e8a33d]'
+          : 'border-[#2a323d] text-[#8b93a0]';
 
   return (
     <div
@@ -97,16 +111,19 @@ const BaseNodeCard = memo(function BaseNodeCard({ data, selected }: NodeProps<Cr
           {renderTypeIcon(apiNode.type)}
           {style.text}
         </span>
-        {apiNode.type === 'paper' && reproScore !== null && (
-          <span className="rounded-full border border-[#5fbf8a] px-1.5 py-0.2 text-[10px] text-[#5fbf8a]">
-            repro {Math.round(reproScore * 100)}%
-          </span>
-        )}
-        {statusBadge && (
-          <span className="rounded-full border border-[#2a323d] px-1.5 py-0.2 text-[10px] text-[#8b93a0]">
-            {statusBadge}
-          </span>
-        )}
+        <div className="flex items-center gap-1">
+          {meta.simulated === true && <SimulatedTag />}
+          {apiNode.type === 'paper' && reproScore !== null && (
+            <span className="rounded-full border border-[#5fbf8a] px-1.5 py-0.2 text-[10px] text-[#5fbf8a]">
+              repro {Math.round(reproScore * 100)}%
+            </span>
+          )}
+          {statusBadge && (
+            <span className={`rounded-full border px-1.5 py-0.2 text-[10px] ${badgeColor}`}>
+              {statusBadge}
+            </span>
+          )}
+        </div>
       </div>
 
       <div className="mt-1 line-clamp-2 text-[13px] font-medium leading-snug">{apiNode.title}</div>
@@ -130,40 +147,10 @@ const BaseNodeCard = memo(function BaseNodeCard({ data, selected }: NodeProps<Cr
         <div className="mt-1 text-[11px] text-[#5fbf8a]">gap {gap.toFixed(1)} pts</div>
       )}
 
-      {apiNode.type === 'claim' && (confidence !== null || evidenceStrength !== null) && (
-        <div className="mt-2 space-y-1">
-          {confidence !== null && (
-            <div>
-              <div className="flex justify-between text-[10px] text-[#8b93a0]">
-                <span>Confidence</span>
-                <span>{confidence.toFixed(2)}</span>
-              </div>
-              <div className="h-1.5 w-full overflow-hidden rounded bg-[#0f1419]">
-                <div
-                  className="h-full"
-                  style={{
-                    width: `${Math.round(confidence * 100)}%`,
-                    backgroundColor:
-                      confidence > 0.6 ? '#5fbf8a' : confidence > 0.4 ? '#e8a33d' : '#e5645c',
-                  }}
-                />
-              </div>
-            </div>
-          )}
-          {evidenceStrength !== null && (
-            <div>
-              <div className="flex justify-between text-[10px] text-[#8b93a0]">
-                <span>Evidence</span>
-                <span>{evidenceStrength.toFixed(2)}</span>
-              </div>
-              <div className="h-1.5 w-full overflow-hidden rounded bg-[#0f1419]">
-                <div
-                  className="h-full bg-[#6aa7e8]"
-                  style={{ width: `${Math.round(evidenceStrength * 100)}%` }}
-                />
-              </div>
-            </div>
-          )}
+      {apiNode.type === 'claim' && (
+        <div className="mt-2 space-y-1.5">
+          <ConfidenceMeter value={confidence} compact />
+          <EvidenceMeter value={evidenceStrength} compact />
         </div>
       )}
 

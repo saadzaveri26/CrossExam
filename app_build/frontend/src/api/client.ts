@@ -61,6 +61,29 @@ export interface AgentEvent {
   ts: number;
 }
 
+export interface WhyFormulaStep {
+  label: string;
+  delta: number;
+}
+
+export interface WhyEvidenceItem {
+  label: 'observed' | 'inferred' | 'associated' | string;
+  source_node_id: string;
+  page: number | null;
+  quote: string;
+  edge_id: string | null;
+  simulated: boolean;
+}
+
+export interface WhyResponse {
+  node_id: string;
+  verdict: string;
+  confidence: number | null;
+  evidence_strength: number | null;
+  formula_steps: WhyFormulaStep[];
+  evidence: WhyEvidenceItem[];
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const isForm = init?.body instanceof FormData;
   const headers: Record<string, string> = isForm ? {} : { 'Content-Type': 'application/json' };
@@ -133,4 +156,5 @@ export const api = {
     request<AgentEvent[]>(
       `/events?workspace=${encodeURIComponent(workspaceId)}${branchId ? `&branch=${encodeURIComponent(branchId)}` : ''}`,
     ),
+  getWhy: (nodeId: string) => request<WhyResponse>(`/nodes/${nodeId}/why`),
 };

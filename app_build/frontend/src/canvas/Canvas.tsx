@@ -6,6 +6,7 @@ import {
   ReactFlow,
   useEdgesState,
   useNodesState,
+  useReactFlow,
   type OnNodeDrag,
 } from '@xyflow/react';
 import type { ApiNode } from '../api/client';
@@ -51,6 +52,9 @@ export function Canvas() {
   const saveNodePosition = useWorkspace((s) => s.saveNodePosition);
   const selectNode = useWorkspace((s) => s.selectNode);
   const selectEdge = useWorkspace((s) => s.selectEdge);
+  const focusNodeId = useWorkspace((s) => s.focusNodeId);
+  const clearFocus = useWorkspace((s) => s.clearFocus);
+  const { setCenter } = useReactFlow();
 
   const [nodes, setNodes, onNodesChange] = useNodesState<CrossExamNode>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<CrossExamEdge>([]);
@@ -72,6 +76,15 @@ export function Canvas() {
         })),
     );
   }, [apiEdges, setEdges]);
+
+  useEffect(() => {
+    if (!focusNodeId) return;
+    const target = nodes.find((n) => n.id === focusNodeId);
+    if (target) {
+      void setCenter(target.position.x + 120, target.position.y + 60, { zoom: 1.15, duration: 300 });
+    }
+    clearFocus();
+  }, [clearFocus, focusNodeId, nodes, setCenter]);
 
   const handleNodeDragStop: OnNodeDrag<CrossExamNode> = (_event, node) => {
     saveNodePosition(node.id, node.position.x, node.position.y);

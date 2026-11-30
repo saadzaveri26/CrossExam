@@ -4,6 +4,7 @@ import { GitBranch, Layers, Plus, RefreshCw, X } from 'lucide-react';
 import { createWsClient } from './api/ws';
 import { Canvas } from './canvas/Canvas';
 import { Sidebar } from './panels/Sidebar';
+import { WhyPanel } from './panels/WhyPanel';
 import { useWorkspace } from './store/useWorkspace';
 
 function WorkspaceShell() {
@@ -154,6 +155,7 @@ function WorkspaceShell() {
         <main className="min-w-0 flex-1">
           <Canvas />
         </main>
+        <WhyPanel />
       </div>
     </div>
   );
