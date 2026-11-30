@@ -29,13 +29,14 @@ MAX_PDF_TEXT = 20_000
 
 class WS(BaseModel): name: str
 class Paper(BaseModel): title: str = ""; text: str = ""; url: str = ""; branch: Optional[str] = None
-class NodeIn(BaseModel): type: str = "note"; title: str; link: str = ""; preview: str = ""; tags: str = ""; branch: Optional[str] = None
+class NodeIn(BaseModel): type: str = "note"; title: str; link: str = ""; preview: str = ""; tags: str = ""; note: str = ""; branch: Optional[str] = None
 class EdgeIn(BaseModel): source: str; target: str; relation: str = "related"; reason: str = ""; branch: Optional[str] = None
 class EdgePatch(BaseModel): status: Optional[str] = None; relation: Optional[str] = None
 class Rep(BaseModel): claim_id: str; overrides: dict = {}; demo_fault: bool = True; branch: Optional[str] = None
 class BranchIn(BaseModel): name: str; overrides: dict = {}; parent: Optional[str] = None; demo_fault: bool = False
 class Override(BaseModel): confidence: Optional[float] = None
 class Pos(BaseModel): x: float; y: float
+class RedirectIn(BaseModel): instruction: str
 
 def br(ws, b): return b or db.main_branch(ws)
 
@@ -57,7 +58,7 @@ def graph(ws: str, branch: Optional[str] = None):
     for n in nodes:
         n["metadata"] = json.loads(n["metadata"] or "{}"); n["metadata"].pop("text", None); n["metadata"].pop("log", None)
     return {"nodes": nodes, "edges": db.rows("SELECT * FROM edges WHERE branch_id=?", (b,)),
-            "branches": db.rows("SELECT id,name,parent_id,config FROM branches WHERE workspace_id=?", (ws,)), "branch": b}
+            "branches": db.rows("SELECT id,name,parent_id,config,COALESCE(status,'active') status FROM branches WHERE workspace_id=? AND COALESCE(status,'active')!='discarded'", (ws,)), "branch": b}
 
 # ---- ingestion ----
 def fetch_arxiv(url):
@@ -111,14 +112,23 @@ async def upload_pdf(ws: str, file: UploadFile = File(...), branch: Optional[str
 # ---- nodes / edges ----
 @app.post("/api/workspaces/{ws}/nodes")
 def add_node(ws: str, n: NodeIn):
-    b = br(ws, n.branch); nid = db.add_node(ws, b, n.type, n.title, n.link, n.preview, {"text": n.preview}, n.tags)
+    b = br(ws, n.branch); nid = db.add_node(ws, b, n.type, n.title, n.link, n.preview, {"text": n.preview}, n.tags, n.note)
     bg(lambda: (agents.cluster(ws, b), [agents.skeptic(ws, b, c["id"]) for c in db.rows("SELECT id FROM nodes WHERE branch_id=? AND type='claim'", (b,))])); return {"id": nid}
 @app.patch("/api/nodes/{nid}")
 def patch_node(nid: str, body: dict):
-    for k in ("title", "preview", "tags", "link"):
+    for k in ("title", "preview", "tags", "link", "note"):
         if k in body: db.run(f"UPDATE nodes SET {k}=? WHERE id=?", (body[k], nid))
     if "meta" in body: db.set_meta(nid, **body["meta"])
     return {"ok": True}
+@app.patch("/api/nodes/{nid}/position")
+def move_node(nid: str, p: Pos):
+    if not db.one("SELECT 1 FROM nodes WHERE id=?", (nid,)): raise HTTPException(404, "Node not found")
+    db.run("UPDATE nodes SET x=?, y=? WHERE id=?", (p.x, p.y, nid)); return {"ok": True, "id": nid, "x": p.x, "y": p.y}
+@app.get("/api/nodes/{nid}/why")
+def node_why(nid: str):
+    res = agents.why(nid)
+    if res is None: raise HTTPException(404, "Node not found")
+    return res
 @app.delete("/api/nodes/{nid}")
 def del_node(nid: str):
     db.run("DELETE FROM edges WHERE source=? OR target=?", (nid, nid)); db.run("DELETE FROM nodes WHERE id=?", (nid,)); return {"ok": True}
@@ -148,12 +158,40 @@ def replicate(ws: str, r: Rep): bg(agents.replicate, ws, br(ws, r.branch), r.cla
 def branch(ws: str, b: BranchIn): bg(agents.branch_rerun, ws, b.parent or db.main_branch(ws), b.name, b.overrides, b.demo_fault); return {"ok": True}
 @app.get("/api/workspaces/{ws}/diff")
 def diff(ws: str, a: str, b: str): return agents.diff(ws, a, b)
+@app.post("/api/branches/{bid}/merge")
+def merge_branch(bid: str):
+    res = agents.merge_branch(bid)
+    if res is None: raise HTTPException(404, "Branch not found")
+    if "error" in res: raise HTTPException(400, res["error"])
+    return res
+@app.post("/api/branches/{bid}/discard")
+def discard_branch(bid: str):
+    res = agents.discard_branch(bid)
+    if res is None: raise HTTPException(404, "Branch not found")
+    if "error" in res: raise HTTPException(400, res["error"])
+    return res
 
 # ---- control panel ----
+@app.get("/api/events")
+def query_events(workspace: str, branch: Optional[str] = None, limit: int = 200):
+    sql = "SELECT * FROM events WHERE workspace_id=?" + (" AND branch_id=?" if branch else "") + " ORDER BY id DESC LIMIT ?"
+    args = (workspace, branch, limit) if branch else (workspace, limit)
+    out = db.rows(sql, args)[::-1]
+    for e in out: e["simulated"] = bool(e.get("simulated"))
+    return out
 @app.get("/api/workspaces/{ws}/events")
-def events(ws: str, limit: int = 200): return db.rows("SELECT * FROM events WHERE workspace_id=? ORDER BY id DESC LIMIT ?", (ws, limit))[::-1]
+def events(ws: str, limit: int = 200):
+    out = db.rows("SELECT * FROM events WHERE workspace_id=? ORDER BY id DESC LIMIT ?", (ws, limit))[::-1]
+    for e in out: e["simulated"] = bool(e.get("simulated"))
+    return out
+@app.post("/api/approvals/{aid}/redirect")
+def redirect_approval(aid: str, r: RedirectIn):
+    if not agents.redirect(aid, r.instruction): raise HTTPException(404, "Approval not found")
+    return {"ok": True, "instruction": r.instruction}
 @app.post("/api/approvals/{aid}/{decision}")
 def approve(aid: str, decision: str): return {"ok": agents.decide(aid, decision == "approve")}
+@app.get("/api/agents/budget")
+def agents_budget(): return agents.budget()
 @app.post("/api/pause")
 def pause(): agents.RUNNING.clear(); return {"paused": True}
 @app.post("/api/resume")

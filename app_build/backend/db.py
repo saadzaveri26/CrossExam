@@ -5,14 +5,29 @@ _c = sqlite3.connect(DB, check_same_thread=False)
 _c.row_factory = sqlite3.Row
 _c.executescript("""
 CREATE TABLE IF NOT EXISTS workspaces(id TEXT PRIMARY KEY,name TEXT,created REAL);
-CREATE TABLE IF NOT EXISTS branches(id TEXT PRIMARY KEY,workspace_id TEXT,name TEXT,parent_id TEXT,config TEXT DEFAULT '{}',created REAL);
-CREATE TABLE IF NOT EXISTS nodes(id TEXT PRIMARY KEY,workspace_id TEXT,branch_id TEXT,type TEXT,title TEXT,link TEXT,preview TEXT,metadata TEXT DEFAULT '{}',tags TEXT DEFAULT '',created REAL);
+CREATE TABLE IF NOT EXISTS branches(id TEXT PRIMARY KEY,workspace_id TEXT,name TEXT,parent_id TEXT,config TEXT DEFAULT '{}',status TEXT DEFAULT 'active',created REAL);
+CREATE TABLE IF NOT EXISTS nodes(id TEXT PRIMARY KEY,workspace_id TEXT,branch_id TEXT,type TEXT,title TEXT,link TEXT,preview TEXT,metadata TEXT DEFAULT '{}',tags TEXT DEFAULT '',note TEXT DEFAULT '',x REAL,y REAL,created REAL);
 CREATE TABLE IF NOT EXISTS edges(id TEXT PRIMARY KEY,workspace_id TEXT,branch_id TEXT,source TEXT,target TEXT,relation TEXT,reason TEXT,confidence REAL,status TEXT DEFAULT 'accepted',created REAL);
 CREATE TABLE IF NOT EXISTS runs(id TEXT PRIMARY KEY,workspace_id TEXT,branch_id TEXT,claim_id TEXT,experiment_id TEXT,config TEXT,env TEXT,status TEXT,metrics TEXT,log TEXT,secs REAL,created REAL);
 CREATE TABLE IF NOT EXISTS scars(id TEXT PRIMARY KEY,workspace_id TEXT,run_id TEXT,node_id TEXT,root_cause TEXT,fix TEXT,time_lost REAL,created REAL);
 CREATE TABLE IF NOT EXISTS agent_scores(id INTEGER PRIMARY KEY AUTOINCREMENT,agent TEXT,task_type TEXT,reward REAL,cost REAL,created REAL);
-CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY AUTOINCREMENT,workspace_id TEXT,branch_id TEXT,agent TEXT,action TEXT,status TEXT,detail TEXT,approval_id TEXT,ts REAL);
+CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY AUTOINCREMENT,workspace_id TEXT,branch_id TEXT,agent TEXT,action TEXT,status TEXT,detail TEXT,approval_id TEXT,simulated INTEGER DEFAULT 0,ts REAL);
 """)
+
+def _migrate():
+    alters = [
+        ("branches", "status", "TEXT DEFAULT 'active'"),
+        ("nodes", "note", "TEXT DEFAULT ''"),
+        ("nodes", "x", "REAL"),
+        ("nodes", "y", "REAL"),
+        ("events", "simulated", "INTEGER DEFAULT 0"),
+    ]
+    for tbl, col, decl in alters:
+        cols = {r["name"] for r in _c.execute(f"PRAGMA table_info({tbl})").fetchall()}
+        if col not in cols:
+            _c.execute(f"ALTER TABLE {tbl} ADD COLUMN {col} {decl}")
+    _c.commit()
+_migrate()
 
 def uid(p=""): return p + uuid.uuid4().hex[:8]
 def run(sql, a=()):
@@ -26,12 +41,12 @@ def one(sql, a=()):
 def main_branch(ws): return f"{ws}-main"
 def create_workspace(name):
     ws = uid("ws_"); run("INSERT INTO workspaces VALUES(?,?,?)", (ws, name, time.time()))
-    run("INSERT INTO branches VALUES(?,?,?,?,?,?)", (main_branch(ws), ws, "main", None, "{}", time.time()))
+    run("INSERT INTO branches VALUES(?,?,?,?,?,?,?)", (main_branch(ws), ws, "main", None, "{}", "active", time.time()))
     return ws
 
-def add_node(ws, br, type, title, link="", preview="", meta=None, tags=""):
+def add_node(ws, br, type, title, link="", preview="", meta=None, tags="", note="", x=None, y=None):
     nid = uid("n_")
-    run("INSERT INTO nodes VALUES(?,?,?,?,?,?,?,?,?,?)", (nid, ws, br, type, title, link, preview, json.dumps(meta or {}), tags, time.time()))
+    run("INSERT INTO nodes VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)", (nid, ws, br, type, title, link, preview, json.dumps(meta or {}), tags, note, x, y, time.time()))
     return nid
 def get_node(nid):
     n = one("SELECT * FROM nodes WHERE id=?", (nid,))
@@ -46,7 +61,9 @@ def add_edge(ws, br, s, t, rel, reason="", conf=1.0, status="accepted"):
     return eid
 def edge_exists(br, a, b):
     return bool(one("SELECT 1 x FROM edges WHERE branch_id=? AND ((source=? AND target=?) OR (source=? AND target=?))", (br, a, b, b, a)))
-def log_event(ws, br, agent, action, status="done", detail="", approval_id=None):
-    cur = run("INSERT INTO events(workspace_id,branch_id,agent,action,status,detail,approval_id,ts) VALUES(?,?,?,?,?,?,?,?)",
-              (ws, br, agent, action, status, detail, approval_id, time.time()))
-    return one("SELECT * FROM events WHERE id=?", (cur.lastrowid,))
+def log_event(ws, br, agent, action, status="done", detail="", approval_id=None, simulated=False):
+    cur = run("INSERT INTO events(workspace_id,branch_id,agent,action,status,detail,approval_id,simulated,ts) VALUES(?,?,?,?,?,?,?,?,?)",
+              (ws, br, agent, action, status, detail, approval_id, int(bool(simulated)), time.time()))
+    ev = one("SELECT * FROM events WHERE id=?", (cur.lastrowid,))
+    if ev is not None: ev["simulated"] = bool(ev.get("simulated"))
+    return ev

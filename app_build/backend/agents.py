@@ -15,22 +15,38 @@ PLANS = {"ingest": ["Reader", "ClaimExtractor", "Skeptic"], "replicate": ["Repli
 NEG = re.compile(r"\b(fails? to|does not|do not|did not|unable|no improvement|worse|cannot|not reproduc|inconsistent|degrad)", re.I)
 PCT = re.compile(r"(\d+(?:\.\d+)?)\s*%")
 
-def emit(ws, br, agent, action, status="done", detail="", approval_id=None):
-    ev = db.log_event(ws, br, agent, action, status, detail, approval_id); EMIT(ev); return ev
+AGENT_BUDGETS = {"Reader": 30.0, "ClaimExtractor": 30.0, "Skeptic": 45.0, "Replicator": 120.0, "Autopsy": 30.0, "Explainer": 30.0, "Controller": 15.0}
+
+def emit(ws, br, agent, action, status="done", detail="", approval_id=None, simulated=False):
+    ev = db.log_event(ws, br, agent, action, status, detail, approval_id, simulated=simulated); EMIT(ev); return ev
 def checkpoint(): RUNNING.wait()
 def reward(agent, task, r, cost=0.0):
     db.run("INSERT INTO agent_scores(agent,task_type,reward,cost,created) VALUES(?,?,?,?,?)", (agent, task, r, cost, time.time()))
 
 def ask_approval(ws, br, agent, action, detail):
-    if AUTO_APPROVE: return True
-    aid = db.uid("ap_"); ev = threading.Event(); APPROVALS[aid] = {"event": ev, "ok": False}
+    if AUTO_APPROVE: return True, None
+    aid = db.uid("ap_"); ev = threading.Event(); APPROVALS[aid] = {"event": ev, "ok": False, "instruction": None}
     emit(ws, br, agent, action, "pending", detail, aid)
-    ev.wait(900); ok = APPROVALS.pop(aid, {}).get("ok", False)
-    return ok
+    ev.wait(900); res = APPROVALS.pop(aid, {})
+    return res.get("ok", False), res.get("instruction")
 def decide(aid, ok):
     a = APPROVALS.get(aid)
     if a: a["ok"] = ok; a["event"].set()
     return bool(a)
+def redirect(aid, instruction):
+    a = APPROVALS.get(aid)
+    if a: a["ok"] = True; a["instruction"] = instruction; a["event"].set()
+    return bool(a)
+
+def budget():
+    usage = {r["agent"]: r for r in db.rows("SELECT agent, COUNT(*) tasks, COALESCE(SUM(cost),0) used FROM agent_scores GROUP BY agent")}
+    agents_out = []
+    for ag in sorted(set(AGENT_BUDGETS) | set(usage)):
+        b = AGENT_BUDGETS.get(ag, 60.0)
+        u = float(usage.get(ag, {}).get("used", 0.0))
+        t = int(usage.get(ag, {}).get("tasks", 0))
+        agents_out.append({"agent": ag, "used_secs": round(u, 2), "budget_secs": b, "remaining_secs": round(max(0.0, b - u), 2), "tasks": t})
+    return {"agents": agents_out, "total_used": round(sum(x["used_secs"] for x in agents_out), 2), "total_budget": round(sum(x["budget_secs"] for x in agents_out), 2)}
 
 def leaderboard():
     out = []
@@ -95,11 +111,30 @@ def extract_claims(ws, br, paper_id):
     reward("ClaimExtractor", "extract", min(1.0, len(made) / 2)); emit(ws, br, "ClaimExtractor", f"Created {len(made)} claim node(s)"); return made
 
 # ---------------- Skeptic ----------------
+def _norm(text):
+    return re.sub(r"\s+", " ", re.sub(r"-\s*\n\s*", "", (text or "").lower())).strip()
+
+def _quote_valid(quote, source_text):
+    nq, ns = _norm(quote), _norm(source_text)
+    if len(nq) < 12 or not ns: return False
+    if nq in ns: return True
+    w = len(nq)
+    if len(ns) <= w: return difflib.SequenceMatcher(None, nq, ns).ratio() >= 0.92
+    step = max(1, w // 4)
+    for i in range(0, len(ns) - w + 1, step):
+        if difflib.SequenceMatcher(None, nq, ns[i:i + w]).ratio() >= 0.92:
+            return True
+    return False
+
 def recompute(ws, br, claim_id):
     c = db.get_node(claim_id)
     if not c: return
-    if "override" in c["metadata"]: return db.set_meta(claim_id, confidence=c["metadata"]["override"])
-    e = db.rows("SELECT relation FROM edges WHERE target=? AND status!='rejected' AND relation IN ('supports','contradicts')", (claim_id,))
+    e = db.rows("SELECT source,relation FROM edges WHERE target=? AND status!='rejected' AND relation IN ('supports','contradicts')", (claim_id,))
+    ind_sources = len({x["source"] for x in e})
+    run_count = db.one("SELECT COUNT(*) n FROM runs WHERE claim_id=? AND branch_id=?", (claim_id, br))["n"]
+    strength = round(min(1.0, (ind_sources + 2 * run_count) / 5.0), 2)
+    if "override" in c["metadata"]:
+        return db.set_meta(claim_id, confidence=c["metadata"]["override"], evidence_strength=strength)
     conf = 0.5 + 0.1 * min(3, sum(x["relation"] == "supports" for x in e)) - 0.15 * min(3, sum(x["relation"] == "contradicts" for x in e))
     r = db.one("SELECT * FROM runs WHERE claim_id=? AND branch_id=? ORDER BY created DESC LIMIT 1", (claim_id, br))
     if r:
@@ -107,7 +142,56 @@ def recompute(ws, br, claim_id):
             gap = abs(json.loads(r["metrics"])["accuracy"] * 100 - (c["metadata"].get("reported") or 0))
             conf += 0.3 if gap <= 5 else -0.05
         else: conf -= 0.1
-    db.set_meta(claim_id, confidence=round(max(0.02, min(0.98, conf)), 2))
+    db.set_meta(claim_id, confidence=round(max(0.02, min(0.98, conf)), 2), evidence_strength=strength)
+
+def why(nid):
+    n = db.get_node(nid)
+    if not n: return None
+    br, m = n["branch_id"], n["metadata"]
+    edges = db.rows("SELECT * FROM edges WHERE (target=? OR source=?) AND branch_id=? AND status!='rejected'", (nid, nid, br))
+    steps, evidence = [{"label": "Base prior", "delta": 0.5}], []
+    sup_edges = [e for e in edges if e["target"] == nid and e["relation"] == "supports"]
+    con_edges = [e for e in edges if e["target"] == nid and e["relation"] == "contradicts"]
+    if n["type"] == "claim":
+        if sup_edges: steps.append({"label": f"{min(3, len(sup_edges))} supporting source(s)", "delta": round(0.1 * min(3, len(sup_edges)), 2)})
+        if con_edges: steps.append({"label": f"{min(3, len(con_edges))} contradicting source(s)", "delta": round(-0.15 * min(3, len(con_edges)), 2)})
+    for e in edges:
+        other_id = e["source"] if e["target"] == nid else e["target"]
+        src = db.get_node(other_id)
+        if not src: continue
+        quote = (e["reason"] or "").split(": ", 1)[-1].strip()
+        if e["relation"] == "related":
+            lbl = "associated"
+        elif _quote_valid(quote, node_text(src)) or (n["type"] == "claim" and e["relation"] == "derived-from" and _quote_valid(node_text(n), node_text(src))):
+            lbl = "observed"
+            if e["relation"] == "derived-from": quote = node_text(n)[:240]
+        else:
+            lbl = "inferred"
+        evidence.append({"label": lbl, "source_node_id": src["id"], "page": src["metadata"].get("page"),
+                         "quote": quote or e["reason"], "edge_id": e["id"], "simulated": False})
+    runs = db.rows("SELECT * FROM runs WHERE (claim_id=? OR experiment_id=?) AND branch_id=? ORDER BY created DESC", (nid, nid, br))
+    ok_runs = sum(1 for r in runs if r["status"] == "ok")
+    fail_runs = sum(1 for r in runs if r["status"] != "ok")
+    if runs:
+        latest = runs[0]
+        if n["type"] == "claim":
+            if latest["status"] == "ok":
+                gap = abs(json.loads(latest["metrics"]).get("accuracy", 0) * 100 - (m.get("reported") or 0))
+                steps.append({"label": "Replication within tolerance" if gap <= 5 else "Replication outside tolerance", "delta": 0.3 if gap <= 5 else -0.05})
+            else:
+                steps.append({"label": "Failed replication run", "delta": -0.1})
+        for r in runs:
+            evidence.append({"label": "observed", "source_node_id": r["experiment_id"], "page": None,
+                             "quote": f"Run {r['id']} ({r['status']}): {r['metrics'] or r['log'][-160:]}", "edge_id": None, "simulated": False})
+    if "override" in m:
+        steps.append({"label": "Manual researcher override", "delta": round(m["override"] - 0.5, 2)})
+    if n["type"] == "claim":
+        status_lbl = "Disputed" if (sup_edges and con_edges) else ("Contradicted" if con_edges else ("Supported" if (sup_edges or ok_runs) else "Untested"))
+        verdict = f"{status_lbl}: {len(sup_edges)} supporting, {len(con_edges)} contradicting, {ok_runs} passed / {fail_runs} failed run(s)"
+    else:
+        verdict = f"{n['type'].capitalize()} node with {len(evidence)} linked evidence item(s)"
+    return {"node_id": nid, "verdict": verdict, "confidence": m.get("confidence"),
+            "evidence_strength": m.get("evidence_strength"), "formula_steps": steps, "evidence": evidence}
 
 def skeptic(ws, br, claim_id):
     checkpoint(); c = db.get_node(claim_id); emit(ws, br, "Skeptic", f"Cross-examining: {c['title'][:60]}", "running")
@@ -159,6 +243,17 @@ def memory_precheck(ws, br, cfg):
             reward("Autopsy", "prevent", 1.0); return True
     return False
 
+def _apply_instruction(cfg, instruction):
+    if not instruction: return
+    for k, pat, cast in (("lr", r"\blr\s*[=:]\s*([0-9.]+)", float),
+                         ("epochs", r"\bepochs?\s*[=:]\s*(\d+)", int),
+                         ("seed", r"\bseed\s*[=:]\s*(\d+)", int),
+                         ("dataset", r"\bdataset\s*[=:]\s*([a-zA-Z0-9_]+)", str)):
+        m = re.search(pat, instruction, re.I)
+        if m:
+            try: cfg[k] = cast(m.group(1))
+            except ValueError: pass
+
 def replicate(ws, br, claim_id, overrides=None, demo_fault=True):
     controller(ws, br, "replicate"); c = db.get_node(claim_id)
     bconf = json.loads(db.one("SELECT config FROM branches WHERE id=?", (br,))["config"] or "{}")
@@ -166,17 +261,23 @@ def replicate(ws, br, claim_id, overrides=None, demo_fault=True):
     if demo_fault: cfg["dataset"] = cfg["dataset"][:-1]       # deliberate typo so the first run really crashes
     cfg.update(bconf); cfg.update(overrides or {})
     memory_precheck(ws, br, cfg)
-    if not ask_approval(ws, br, "Replicator", "Run experiment (executes code)", json.dumps(cfg)):
+    ok, instruction = ask_approval(ws, br, "Replicator", "Run experiment (executes code)", json.dumps(cfg))
+    if not ok:
         emit(ws, br, "Replicator", "Run rejected by researcher", "rejected"); reward("Replicator", "run", 0.0); return
+    if instruction:
+        _apply_instruction(cfg, instruction)
+        emit(ws, br, "Controller", f"Re-planned with researcher instruction: {instruction}", "done", json.dumps(cfg))
     checkpoint()
-    exp = db.add_node(ws, br, "experiment", f"Replicate: {c['title'][:45]}", preview=json.dumps(cfg), meta={"config": dict(cfg), "claim": claim_id})
+    rep = c["metadata"].get("reported")
+    exp = db.add_node(ws, br, "experiment", f"Replicate: {c['title'][:45]}", preview=json.dumps(cfg),
+                      meta={"config": dict(cfg), "claim": claim_id, "reported_value": rep})
     db.add_edge(ws, br, exp, claim_id, "derived-from", "Reproduction attempt"); last_scar = None; lost = 0.0
     for attempt in range(1, 4):
         emit(ws, br, "Replicator", f"Run #{attempt} config={json.dumps(cfg)}", "running")
         r = runner.run_experiment(cfg); rid = db.uid("r_")
         db.run("INSERT INTO runs VALUES(?,?,?,?,?,?,?,?,?,?,?,?)", (rid, ws, br, claim_id, exp, json.dumps(cfg), json.dumps(r["env"]), r["status"], json.dumps(r["metrics"]), r["log"], r["secs"], time.time()))
         if r["status"] == "ok":
-            acc = r["metrics"]["accuracy"] * 100; rep = c["metadata"].get("reported"); gap = abs(acc - rep) if rep else None
+            acc = r["metrics"]["accuracy"] * 100; gap = abs(acc - rep) if rep else None
             sid = db.add_node(ws, br, "success", f"Reproduced: {acc:.1f}%" + (f" (paper {rep}%)" if rep else ""), preview=json.dumps(r["metrics"]), meta={"run": rid, "metrics": r["metrics"], "gap": gap})
             db.add_edge(ws, br, sid, last_scar or exp, "derived-from", "Fixed and re-ran")
             recompute(ws, br, claim_id); reward("Replicator", "run", 1.0 if (gap is None or gap <= 5) else 0.6, r["secs"])
@@ -193,11 +294,11 @@ def replicate(ws, br, claim_id, overrides=None, demo_fault=True):
 
 # ---------------- Branch & Diff ----------------
 def create_branch(ws, parent, name, overrides):
-    bid = db.uid("b_"); db.run("INSERT INTO branches VALUES(?,?,?,?,?,?)", (bid, ws, name, parent, json.dumps(overrides or {}), time.time()))
+    bid = db.uid("b_"); db.run("INSERT INTO branches VALUES(?,?,?,?,?,?,?)", (bid, ws, name, parent, json.dumps(overrides or {}), "active", time.time()))
     m = {}
     for n in db.rows("SELECT * FROM nodes WHERE branch_id=?", (parent,)):
         meta = json.loads(n["metadata"] or "{}"); meta["origin"] = meta.get("origin", n["id"])
-        m[n["id"]] = db.add_node(ws, bid, n["type"], n["title"], n["link"], n["preview"], meta, n["tags"])
+        m[n["id"]] = db.add_node(ws, bid, n["type"], n["title"], n["link"], n["preview"], meta, n["tags"], n.get("note", ""), n.get("x"), n.get("y"))
     for n in db.rows("SELECT id,metadata FROM nodes WHERE branch_id=?", (bid,)):
         meta = json.loads(n["metadata"]);
         if meta.get("source") in m: db.set_meta(n["id"], source=m[meta["source"]])
@@ -205,6 +306,42 @@ def create_branch(ws, parent, name, overrides):
     for e in db.rows("SELECT * FROM edges WHERE branch_id=?", (parent,)):
         if e["source"] in m and e["target"] in m: db.add_edge(ws, bid, m[e["source"]], m[e["target"]], e["relation"], e["reason"], e["confidence"], e["status"])
     emit(ws, bid, "Controller", f"Forked branch '{name}' with overrides {json.dumps(overrides)}"); return bid
+
+def merge_branch(bid):
+    b = db.one("SELECT * FROM branches WHERE id=?", (bid,))
+    if not b: return None
+    parent = b["parent_id"]
+    if not parent: return {"error": "Cannot merge main branch"}
+    ws = b["workspace_id"]
+    parent_nodes = {n["id"]: n for n in db.rows("SELECT * FROM nodes WHERE branch_id=?", (parent,))}
+    id_map = {}
+    for pn in parent_nodes.values():
+        id_map[pn["id"]] = pn["id"]
+    nodes_merged = 0
+    for n in db.rows("SELECT * FROM nodes WHERE branch_id=?", (bid,)):
+        meta = json.loads(n["metadata"] or "{}")
+        orig = meta.get("origin")
+        if orig and orig in parent_nodes:
+            id_map[n["id"]] = orig
+        else:
+            new_id = db.add_node(ws, parent, n["type"], n["title"], n["link"], n["preview"], meta, n["tags"], n.get("note", ""), n.get("x"), n.get("y"))
+            id_map[n["id"]] = new_id; nodes_merged += 1
+    edges_merged = 0
+    for e in db.rows("SELECT * FROM edges WHERE branch_id=? AND status!='rejected'", (bid,)):
+        s, t = id_map.get(e["source"]), id_map.get(e["target"])
+        if s and t and not db.edge_exists(parent, s, t):
+            db.add_edge(ws, parent, s, t, e["relation"], e["reason"], e["confidence"], e["status"]); edges_merged += 1
+    db.run("UPDATE branches SET status='merged' WHERE id=?", (bid,))
+    emit(ws, parent, "Controller", f"Merged branch '{b['name']}' into parent ({nodes_merged} node(s), {edges_merged} edge(s))", "done")
+    return {"ok": True, "branch_id": bid, "parent_id": parent, "nodes_merged": nodes_merged, "edges_merged": edges_merged}
+
+def discard_branch(bid):
+    b = db.one("SELECT * FROM branches WHERE id=?", (bid,))
+    if not b: return None
+    if not b["parent_id"]: return {"error": "Cannot discard main branch"}
+    db.run("UPDATE branches SET status='discarded' WHERE id=?", (bid,))
+    emit(b["workspace_id"], bid, "Controller", f"Discarded branch '{b['name']}'", "done")
+    return {"ok": True, "branch_id": bid, "status": "discarded"}
 
 def latest_run(claim_id):
     r = db.one("SELECT * FROM runs WHERE claim_id=? ORDER BY (status='ok') DESC, created DESC LIMIT 1", (claim_id,))
@@ -221,8 +358,10 @@ def diff(ws, a, b):
         changed = {k: [ra["config"].get(k), rb["config"].get(k)] for k in set(ra["config"]) | set(rb["config"]) if ra["config"].get(k) != rb["config"].get(k)}
         fb = f"Config changed {json.dumps(changed)}; accuracy moved from {acc(ra):.1f}% to {acc(rb):.1f}%. "
         fb += "A higher learning rate with the same epochs usually converges faster but can overshoot or become unstable." if (changed.get("lr") and (changed["lr"][1] or 0) > (changed["lr"][0] or 0)) else "The new setting shifts convergence behaviour."
-        out.append({"claim": ca["title"], "reported": rep, "a": {"config": ra["config"], "accuracy": acc(ra), "gap": None if rep is None else abs(acc(ra) - rep)},
-                    "b": {"config": rb["config"], "accuracy": acc(rb), "gap": None if rep is None else abs(acc(rb) - rep)}, "changed": changed,
+        run_info = {"config": ra["config"], "accuracy": acc(ra), "gap": None if rep is None else abs(acc(ra) - rep)}
+        branch_info = {"config": rb["config"], "accuracy": acc(rb), "gap": None if rep is None else abs(acc(rb) - rep)}
+        out.append({"claim": ca["title"], "reported": rep, "reported_value": rep,
+                    "a": run_info, "b": branch_info, "run": run_info, "branch": branch_info, "changed": changed,
                     "explanation": llm("Explain briefly why this ML result changed: " + fb, fb)})
     return out
 
