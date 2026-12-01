@@ -79,11 +79,28 @@ function WorkspaceShell() {
   const [query, setQuery] = useState('');
   const [hits, setHits] = useState<SearchHit[]>([]);
   const [searching, setSearching] = useState(false);
+  const [demoMode, setDemoMode] = useState(false);
+  const [resettingDemo, setResettingDemo] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     void init();
+    void api.getConfig().then((c) => setDemoMode(c.demo_mode)).catch(() => {});
   }, [init]);
+
+  const handleResetDemo = async () => {
+    const token = window.prompt('Enter DEMO_ADMIN_TOKEN to reset the demo database:');
+    if (!token?.trim()) return;
+    setResettingDemo(true);
+    try {
+      await api.resetDemo(token.trim());
+      await init();
+    } catch (err) {
+      window.alert(err instanceof Error ? err.message : 'Failed to reset demo');
+    } finally {
+      setResettingDemo(false);
+    }
+  };
 
   useEffect(() => {
     let debounceTimer: ReturnType<typeof setTimeout> | null = null;
@@ -334,6 +351,22 @@ function WorkspaceShell() {
           </button>
         </div>
       </header>
+
+      {demoMode && (
+        <div className="flex items-center justify-between border-b border-[#e8a33d]/40 bg-[#2a2412] px-4 py-1 text-xs text-[#f5d38a]">
+          <span>
+            Demo mode — public sandbox (rate-limited runs, 10 MB PDF limit, whitelisted datasets)
+          </span>
+          <button
+            type="button"
+            onClick={() => void handleResetDemo()}
+            disabled={resettingDemo}
+            className="rounded border border-[#e8a33d] px-2 py-0.5 text-[11px] font-medium text-[#e8a33d] hover:bg-[#e8a33d]/15 disabled:opacity-50"
+          >
+            {resettingDemo ? 'Resetting...' : 'Reset demo'}
+          </button>
+        </div>
+      )}
 
       {error && (
         <div className="flex items-center justify-between border-b border-[#e5645c] bg-[#2a1717] px-4 py-2 text-sm text-[var(--tx)]">

@@ -1,0 +1,32 @@
+services:
+  crossexam:
+    build: .
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      - PORT=10000
+      - DATABASE_URL=sqlite:////data/crossexam.db
+    volumes:
+      - /srv/crossexam-data:/data
+    expose:
+      - "10000"
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - crossexam
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      - APP_DOMAIN=${APP_DOMAIN:-localhost}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  caddy_data:
+  caddy_config:

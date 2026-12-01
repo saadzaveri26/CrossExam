@@ -1,5 +1,22 @@
 import sqlite3, json, os, threading, time, uuid
-DB = os.environ.get("CROSSEXAM_DB", "crossexam.db")
+
+def _resolve_db_path():
+    if os.environ.get("CROSSEXAM_DB"):
+        return os.environ["CROSSEXAM_DB"]
+    db_url = os.environ.get("DATABASE_URL", "").strip()
+    if db_url:
+        if db_url.startswith("sqlite:///"):
+            return db_url[len("sqlite:///"):]
+        if db_url.startswith("sqlite://"):
+            return db_url[len("sqlite://"):]
+        return db_url
+    if os.path.isdir("/data"):
+        return "/data/crossexam.db"
+    return "crossexam.db"
+
+DB = _resolve_db_path()
+if os.path.dirname(DB):
+    os.makedirs(os.path.dirname(DB), exist_ok=True)
 _lock = threading.RLock()
 _c = sqlite3.connect(DB, check_same_thread=False)
 _c.row_factory = sqlite3.Row
@@ -89,3 +106,9 @@ def log_event(ws, br, agent, action, status="done", detail="", approval_id=None,
     ev = one("SELECT * FROM events WHERE id=?", (cur.lastrowid,))
     if ev is not None: ev["simulated"] = bool(ev.get("simulated"))
     return ev
+
+def clear_all():
+    with _lock:
+        for tbl in ("events", "agent_scores", "scars", "runs", "edges", "nodes", "branches", "workspaces"):
+            _c.execute(f"DELETE FROM {tbl}")
+        _c.commit()

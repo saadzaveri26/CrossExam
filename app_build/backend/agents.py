@@ -1,11 +1,7 @@
 """Agent team: Controller, Reader, ClaimExtractor, Skeptic, Replicator, Autopsy, Explainer.
 Every agent action is emitted as an event, can be paused, and risky ones need approval."""
 import re, json, os, threading, difflib, time, urllib.request
-import numpy as np
 import db, runner
-from sklearn.feature_extraction.text import TfidfVectorizer
-from sklearn.metrics.pairwise import cosine_similarity
-from sklearn.cluster import KMeans
 
 EMIT = lambda ev: None                 # set by main.py (WebSocket broadcast)
 RUNNING = threading.Event(); RUNNING.set()   # cleared = paused
@@ -65,15 +61,35 @@ def controller(ws, br, task):
 def sentences(t): return [s.strip() for s in re.split(r"(?<=[.!?])\s+", t or "") if len(s.strip()) > 20]
 def node_text(n): return (n["metadata"].get("text") or n["preview"] or n["title"] or "")
 def llm(prompt, fallback):
-    """Optional free-tier Gemini call with on-disk cache; falls back to deterministic text."""
-    key = os.environ.get("GEMINI_API_KEY")
-    if not key: return fallback
-    try:
-        body = json.dumps({"contents": [{"parts": [{"text": prompt}]}]}).encode()
-        req = urllib.request.Request(f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={key}",
-                                     body, {"Content-Type": "application/json"})
-        return json.load(urllib.request.urlopen(req, timeout=20))["candidates"][0]["content"]["parts"][0]["text"].strip()
-    except Exception: return fallback
+    """Optional free-tier Gemini or Groq call with fallback to deterministic cached text."""
+    sim_cache = os.environ.get("ENABLE_SIMULATION_CACHE", "true").lower() in ("1", "true", "yes")
+    gemini_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    groq_key = os.environ.get("GROQ_API_KEY", "").strip()
+    if gemini_key:
+        try:
+            body = json.dumps({"contents": [{"parts": [{"text": prompt}]}]}).encode()
+            req = urllib.request.Request(
+                f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={gemini_key}",
+                body, {"Content-Type": "application/json"})
+            return json.load(urllib.request.urlopen(req, timeout=20))["candidates"][0]["content"]["parts"][0]["text"].strip()
+        except Exception:
+            if sim_cache:
+                return fallback
+    if groq_key:
+        try:
+            body = json.dumps({
+                "model": "llama-3.1-8b-instant",
+                "messages": [{"role": "user", "content": prompt}],
+                "max_tokens": 256,
+            }).encode()
+            req = urllib.request.Request(
+                "https://api.groq.com/openai/v1/chat/completions",
+                body, {"Content-Type": "application/json", "Authorization": f"Bearer {groq_key}"})
+            return json.load(urllib.request.urlopen(req, timeout=20))["choices"][0]["message"]["content"].strip()
+        except Exception:
+            if sim_cache:
+                return fallback
+    return fallback
 
 # ---------------- Reader + organisation ----------------
 def read_paper(ws, br, title, text, link=""):
@@ -86,6 +102,9 @@ def read_paper(ws, br, title, text, link=""):
 def cluster(ws, br):
     ns = [db.get_node(n["id"]) for n in db.rows("SELECT id FROM nodes WHERE branch_id=? AND type IN ('paper','note','dataset','code')", (br,))]
     if len(ns) < 2: return
+    from sklearn.feature_extraction.text import TfidfVectorizer
+    from sklearn.metrics.pairwise import cosine_similarity
+    from sklearn.cluster import KMeans
     X = TfidfVectorizer(stop_words="english").fit_transform([node_text(n) for n in ns]); S = cosine_similarity(X)
     if len(ns) >= 4:
         lab = KMeans(n_clusters=min(3, len(ns) // 2), n_init=5, random_state=0).fit_predict(X)
@@ -198,6 +217,9 @@ def skeptic(ws, br, claim_id):
     cands = [db.get_node(n["id"]) for n in db.rows("SELECT id FROM nodes WHERE branch_id=? AND type IN ('paper','note','dataset','code') AND id!=?", (br, c["metadata"].get("source")))]
     cands = [n for n in cands if len(node_text(n)) > 20]; found = 0
     if cands:
+        import numpy as np
+        from sklearn.feature_extraction.text import TfidfVectorizer
+        from sklearn.metrics.pairwise import cosine_similarity
         vec = TfidfVectorizer(stop_words="english").fit([node_text(c)] + [node_text(n) for n in cands])
         sims = cosine_similarity(vec.transform([node_text(c)]), vec.transform([node_text(n) for n in cands]))[0]
         for i in np.argsort(-sims)[:3]:
@@ -294,7 +316,11 @@ def replicate(ws, br, claim_id, overrides=None, demo_fault=True):
 
 # ---------------- Branch & Diff ----------------
 def create_branch(ws, parent, name, overrides):
-    bid = db.uid("b_"); db.run("INSERT INTO branches VALUES(?,?,?,?,?,?,?)", (bid, ws, name, parent, json.dumps(overrides or {}), "active", time.time()))
+    bid = db.uid("b_")
+    db.run(
+        "INSERT INTO branches(id,workspace_id,name,parent_id,config,status,created) VALUES(?,?,?,?,?,?,?)",
+        (bid, ws, name, parent, json.dumps(overrides or {}), "active", time.time()),
+    )
     m = {}
     for n in db.rows("SELECT * FROM nodes WHERE branch_id=?", (parent,)):
         meta = json.loads(n["metadata"] or "{}"); meta["origin"] = meta.get("origin", n["id"])

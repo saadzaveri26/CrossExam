@@ -258,4 +258,10 @@ export const api = {
     request<SearchHit[]>(
       `/workspaces/${workspaceId}/search?q=${encodeURIComponent(q)}${branchId ? `&branch=${encodeURIComponent(branchId)}` : ''}`,
     ),
+  getConfig: () => request<{ demo_mode: boolean; simulation_cache: boolean }>('/config'),
+  resetDemo: (token: string) =>
+    request<{ ok: boolean; workspace_id: string | null }>('/demo/reset', {
+      method: 'POST',
+      headers: { 'X-Demo-Admin-Token': token },
+    }),
 };

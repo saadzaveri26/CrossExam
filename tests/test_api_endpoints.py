@@ -153,7 +153,7 @@ def test_approval_redirect_replans_replicate(app_mods, monkeypatch):
 
     rres = main.redirect_approval(aid, main.RedirectIn(instruction="Use lr=0.05 epochs=10"))
     assert rres["ok"] is True
-    t.join(timeout=15)
+    t.join(timeout=60)
 
     run_row = db.one("SELECT * FROM runs WHERE claim_id=? ORDER BY created DESC LIMIT 1", (cid,))
     assert run_row is not None

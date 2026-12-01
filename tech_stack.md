@@ -83,7 +83,7 @@ If npm prints peer-dependency warnings about the linter and TypeScript, align th
 |---|---|---|
 | LLM | Gemini or Groq free tier | Cache every response in SQLite so demos work offline |
 | Embedding model | `sentence-transformers/all-MiniLM-L6-v2` | Small and CPU-friendly. Download once before the demo (see `setup_infra.md`) |
-| Hosting (optional) | Local laptop first | Render or Hugging Face Spaces only if time remains |
+| Hosting | Local laptop or AWS Lightsail VM | `Dockerfile` + `docker-compose.yml` + `Caddyfile` (2 GB Lightsail Ubuntu 24.04 + automatic HTTPS; see `DEPLOY.md`) |
 
 ## 5. Version-change policy
 
